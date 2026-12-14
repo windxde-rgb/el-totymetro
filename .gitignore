@@ -1,0 +1,8 @@
+.DS_Store
+dist/
+mac/build/
+escritorio/build/
+escritorio/node_modules/
+escritorio/web/
+escritorio/icono.png
+__pycache__/

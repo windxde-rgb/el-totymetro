@@ -1,0 +1,1171 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>El Totymetro</title>
+<meta name="claude:search" content="El Totymetro: herramienta para consultar el riesgo de tormentas fuertes, granizo y viento que puede tirar árboles, cables o columnas en ciudades de Paraguay, hora a hora durante 48 horas. Se elige una ciudad y un horizonte de tiempo y muestra un veredicto, una franja horaria de colores, la energía de tormenta según tres modelos y una tabla detallada. Explica en palabras simples qué va a pasar y qué hacer. Revisa el pronóstico cada pocas horas mientras está abierta y muestra alertas. Incluye preguntas libres y enlaces a mapas de rayos, satélite y alertas oficiales. Parecido a un parte meteorológico o un panel de alertas.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..800&display=swap" rel="stylesheet">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access", "notifications"]}</script>
+<style>
+/* VOICE: un parte de tormenta: directo, sereno, útil para decidir qué hacer esta noche.
+   IDEA: el tablero de alertas de un observatorio: una franja horaria que se enciende.
+   PICTURE: la franja de 48 horas coloreada por riesgo, con marcas de granizo, junto al veredicto.
+   COLOUR and TYPE: tinta casi negra sobre blanco nube; violeta de tormenta como soporte; escala de riesgo verde-amarillo-naranja-magenta. Archivo, ancha en títulos y condensada en cifras.
+   LAYOUT: título y controles arriba, veredicto + franja en el primer golpe de vista, luego gráfico, pregunta, tabla y fuentes. */
+:root{color-scheme:light dark;--bg:light-dark(#fbfbfd,#121019);--card:light-dark(#ffffff,#1b1826);--ink:light-dark(#15131c,#eeeaf7);--mute:light-dark(#5d5868,#a8a2b8);--line:light-dark(#e3e0ea,#2e2a3c);--storm:light-dark(#4b2fc4,#a993ff);--hdr:light-dark(#4126b8,#2b1a7c);--l0:light-dark(#c9c6d2,#4a4658);--l1:#3aa860;--l2:#e8b400;--l3:#f0651c;--l4:#d61f69;--e:#2f7fd8;--g:#e0558a;--i:#16a39a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3.5vw,48px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4.6vw,48px);line-height:1.05;margin:0;font-weight:800;font-stretch:90%;text-wrap:balance}
+h2{font-size:22px;margin:0 0 12px;font-weight:700}
+.sub{color:var(--mute);margin:8px 0 0;max-width:62ch}
+.top{background:var(--hdr);color:#fff;padding-bottom:24px}.top .sub{color:#ffffffcc}
+.estado{display:inline-block;margin-top:14px;font-size:14px;padding:4px 10px;border-radius:99px;background:#ffffff26}
+.estado.viejo{background:#d61f69}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:20px}
+label{font-size:13px;display:block}
+select,input,button,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:8px 12px}
+.top select,.top input{border-color:#ffffff55}
+button{cursor:pointer;font-weight:600}
+button.pri{background:#fff;color:#4126b8;border:0}
+:focus-visible{outline:3px solid var(--l2);outline-offset:2px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chips button{background:transparent;color:#fff;border-color:#ffffff66}
+.chips button[aria-pressed=true]{background:#fff;color:#4126b8}
+#coords{display:none;gap:8px;flex-wrap:wrap;align-items:end}#coords input{width:120px}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(16px,3vw,36px);align-items:start}
+.ver .nivel{font-size:clamp(40px,7vw,64px);font-weight:800;line-height:1;font-stretch:80%;margin:4px 0 10px}
+.ver p{margin:6px 0}.ver .k{color:var(--mute);font-size:14px}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.franja{display:flex;gap:2px;align-items:end;height:200px;padding-top:8px}
+.franja .h{flex:1 0 9px;display:flex;flex-direction:column;justify-content:end;align-items:center;height:100%;position:relative}
+.franja .b{width:100%;border-radius:3px 3px 0 0;min-height:4px}
+.franja .h.fuera .b{opacity:.28}
+.franja .gr{position:absolute;top:0;font-size:11px;font-weight:800;color:var(--l4)}
+.ejes{display:flex;gap:2px;font-size:12px;color:var(--mute);margin-top:4px}.ejes span{flex:1 0 9px;white-space:nowrap;overflow:visible}
+.ley{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-top:10px}
+.fig{position:relative;min-height:300px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:clamp(16px,2.4vw,24px)}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}.grid2:has(#pregunta.oculto){grid-template-columns:minmax(0,1fr)}
+textarea{width:100%;min-height:88px;resize:vertical}
+#resp{white-space:pre-wrap;margin-top:12px}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-weight:600;color:var(--mute);font-size:13px}th:first-child,td:first-child{text-align:left}
+pre,.scroll{overflow-x:auto}
+.fuentes{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin:0;padding:0;list-style:none}
+.fuentes a{display:block;padding:12px 14px;border:1px solid var(--line);border-radius:12px;color:inherit;text-decoration:none;background:var(--card);min-height:44px}
+.fuentes a b{display:block;color:var(--storm)}.fuentes a span{font-size:14px;color:var(--mute)}
+details{margin-top:8px}summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.nota{font-size:13px;color:var(--mute)}
+.oculto{display:none!important}
+.alerta{background:var(--l4);color:#fff;padding:14px max(5vw,16px);font-weight:600}.alerta .wrap{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:baseline}.alerta small{font-weight:400;opacity:.9}
+.ahora{padding-bottom:clamp(16px,2vw,28px)}
+.agrid{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:clamp(16px,3vw,36px);align-items:start}
+.satbox{position:relative}#satc{width:100%;aspect-ratio:1;border-radius:14px;background:#0c0b12;display:block}
+.satley{position:absolute;left:10px;bottom:8px;font-size:12px;color:#fff;background:#0009;padding:2px 8px;border-radius:99px}
+#ahoraTxt p{margin:0 0 8px}#ahoraTxt .grande{font-size:clamp(20px,2.4vw,26px);font-weight:700;line-height:1.25;margin-bottom:12px}
+.fila{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:4px 12px;padding:8px 0;border-top:1px solid var(--line)}.fila b{color:var(--mute);font-weight:600}
+@media(max-width:820px){.agrid{grid-template-columns:minmax(0,1fr)}.satbox{max-width:320px}}
+.cristiano{background:light-dark(#efeaff,#221c3a);padding-block:clamp(20px,3vw,36px)}
+.cgrid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:clamp(16px,3vw,40px)}
+#charla p{font-size:clamp(17px,1.8vw,19px);margin:0 0 10px;max-width:62ch}
+h3{font-size:17px;margin:0 0 8px}#hacer{margin:0;padding-left:20px}#hacer li{margin:0 0 6px}
+dl.glos{display:grid;grid-template-columns:minmax(0,12em) minmax(0,1fr);gap:8px 16px;margin:12px 0 0}dl.glos dt{font-weight:700}dl.glos dd{margin:0;color:var(--mute)}
+@media(max-width:820px){.cgrid{grid-template-columns:minmax(0,1fr)}dl.glos{grid-template-columns:minmax(0,1fr)}dl.glos dd{margin-bottom:6px}}
+dialog#dlgF{border:0;border-radius:16px;padding:0;max-width:min(980px,94vw);width:100%;background:var(--card);color:var(--ink)}
+dialog#dlgF::backdrop{background:#0009}
+.dlgw{padding:clamp(16px,3vw,28px)}.dlgw h2{margin-bottom:4px}
+.fgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}
+.fgrid figure{margin:0}.fgrid img{width:100%;aspect-ratio:1;border-radius:10px;display:block;border:1px solid var(--line)}
+.fgrid figcaption{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;margin-top:6px}
+.fgrid .fbtn{background:none;border:0;padding:0 4px;color:var(--storm);font-weight:600}
+.fgrid a{color:var(--storm);font-weight:600;min-height:44px;display:inline-flex;align-items:center}
+.dlgb{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+@media(max-width:820px){.fgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.prox{display:inline-block;margin:14px 0 0 8px;font-size:14px;color:#ffffffcc}
+@media(max-width:820px){.hero,.grid2{grid-template-columns:minmax(0,1fr)}.franja{height:150px}}
+.vgrid2{margin-top:20px}
+.obsf{border-left:5px solid var(--l0);padding:6px 0 6px 12px;margin:0 0 10px;font-size:15px}
+.ensf{margin:10px 0}.ensl{display:flex;justify-content:space-between;gap:10px;font-size:15px}
+.ensb{height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin-top:4px}.ensb i{display:block;height:100%;border-radius:5px}
+.modf{display:grid;grid-template-columns:7.5em minmax(0,1fr) 2.5em;gap:10px;align-items:center;font-size:14px;margin:6px 0}.modf .ensb{margin:0}.modf b{text-align:right;font-variant-numeric:tabular-nums}
+.vgrid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(16px,3vw,36px);align-items:start}
+.ln{display:inline-block;width:18px;height:3px;border-radius:2px;margin-right:6px;vertical-align:3px}
+.ln.dash{background:repeating-linear-gradient(90deg,var(--l3) 0 5px,transparent 5px 8px)}
+.escala{list-style:none;margin:18px 0 0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.escala li{border:1px solid var(--line);border-top:6px solid var(--c);border-radius:10px;padding:10px 12px;background:var(--card);font-size:14px}
+.escala li.on{border-color:var(--c);box-shadow:0 0 0 1px var(--c)}
+.escala b{display:block;font-size:15px}.escala .kmh{display:block;color:var(--mute);font-variant-numeric:tabular-nums;font-size:13px}
+.escala .tag{display:inline-block;margin:6px 6px 0 0;font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--c);color:var(--tc,#fff)}
+@media(max-width:820px){.vgrid{grid-template-columns:minmax(0,1fr)}.escala{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:no-preference){.franja .b{transition:height .35s ease}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+  <h1>El Totymetro</h1>
+  <p class="sub">Tormentas, granizo y viento fuerte en Paraguay. Elegí una ciudad y cuántas horas querés mirar: el riesgo se calcula hora a hora con ECMWF, GFS e ICON vía Open-Meteo, y la app te avisa si se viene algo fuerte.</p>
+  <span class="estado" id="estado">Cargando datos…</span><span class="prox" id="prox"></span>
+  <div class="ctl">
+    <div><label for="ciudad">Ciudad</label><select id="ciudad"></select></div>
+    <div id="coords"><div><label for="lat">Latitud</label><input id="lat" inputmode="decimal" placeholder="-25.28"></div><div><label for="lon">Longitud</label><input id="lon" inputmode="decimal" placeholder="-57.63"></div><button id="ir" class="pri">Consultar</button></div>
+    <div><label>Horizonte</label><div class="chips" id="chips"><button data-h="2">2 h</button><button data-h="4">4 h</button><button data-h="12">12 h</button><button data-h="24">24 h</button><button data-h="48">48 h</button></div></div>
+    <div><label for="cada">Revisar alertas cada</label><select id="cada"><option value="1">1 hora</option><option value="3">3 horas</option><option value="6">6 horas</option></select></div>
+    <button id="vivo" class="pri oculto">Actualizar en vivo</button>
+    <button id="instalar" class="pri oculto">Instalar como app (datos en vivo)</button>
+    <button id="flyers" class="pri">Flyers para compartir</button>
+  </div>
+</div></header>
+
+<dialog id="dlgF" aria-labelledby="dlgFt"><div class="dlgw">
+  <h2 id="dlgFt">Flyers para compartir</h2>
+  <p class="nota" style="margin:0">Cuatro imágenes cuadradas (1080 × 1080) con lo importante, listas para WhatsApp o Instagram. Se arman con los datos que estás viendo ahora.</p>
+  <div class="fgrid" id="fgrid"></div>
+  <div class="dlgb"><button id="fGuardar" class="pri" style="background:var(--storm);color:#fff">Guardar las 4</button><button id="fCerrar">Cerrar</button><span class="nota" id="fEstado" aria-live="polite"></span></div>
+</div></dialog>
+<main>
+<div class="alerta oculto" id="alerta" role="alert"><div class="wrap"><span id="alertaTxt"></span><small>Revisá también las alertas de la DMH.</small></div></div>
+<section class="band ahora"><div class="wrap">
+  <h2>Ahora mismo: satélite, rayos y DMH</h2>
+  <div class="agrid">
+    <div class="satbox" id="satbox"><canvas id="satc" width="640" height="640" aria-label="Imagen satelital infrarroja alrededor de la ciudad"></canvas><span class="satley">Círculos: 25 y 75 km</span></div>
+    <div id="ahoraTxt"><p>Buscando la última imagen del satélite…</p></div>
+  </div>
+  <p class="nota" id="ahoraPie"></p>
+</div></section>
+<section class="band cristiano"><div class="wrap">
+  <h2>En cristiano: qué está pasando</h2>
+  <div class="cgrid"><div id="charla"><p>Calculando…</p></div><div><h3>Qué hacer</h3><ul id="hacer"></ul></div></div>
+</div></section>
+<section class="band"><div class="wrap hero">
+  <div class="ver" id="ver"><p class="k">Calculando…</p></div>
+  <div>
+    <h2>Hora por hora</h2>
+    <div class="scroll"><div style="min-width:420px"><div class="franja" id="franja"></div><div class="ejes" id="ejes"></div></div></div>
+    <div class="ley"><span><i class="dot" style="background:var(--l0)"></i>Mínimo</span><span><i class="dot" style="background:var(--l1)"></i>Bajo</span><span><i class="dot" style="background:var(--l2)"></i>Moderado</span><span><i class="dot" style="background:var(--l3)"></i>Alto</span><span><i class="dot" style="background:var(--l4)"></i>Muy alto</span><span><b style="color:var(--l4)">▲</b> granizo posible (no seguro: casi siempre chico o se derrite)</span><span>Altura = probabilidad de lluvia. Lo atenuado queda fuera del horizonte.</span></div>
+  </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>Viento: ¿puede tirar árboles o cortar cables?</h2>
+  <div class="vgrid">
+    <div class="ver" id="vver"><p class="k">Calculando…</p></div>
+    <div class="card">
+      <div class="ley" style="margin:0 0 6px"><span><i class="ln" style="background:var(--mute)"></i>Viento parejo</span><span><i class="ln" style="background:var(--storm)"></i>Ráfagas previstas</span><span><i class="ln dash"></i>Ráfaga si pasa una tormenta fuerte</span><span>Flechas: hacia dónde sopla</span></div>
+      <div class="fig"><svg id="gvien" role="img" aria-label="Viento y ráfagas hora a hora en las próximas 48 horas, con las líneas de daño a 60, 80 y 100 km/h"></svg></div>
+    </div>
+  </div>
+  <ol class="escala" id="escala" aria-label="Escala de daños por viento"></ol>
+  <div class="grid2 vgrid2">
+    <div class="card"><h3>Medido ahora en aeropuertos</h3><div id="obs"><p>Cargando…</p></div><p class="nota">Mediciones reales (METAR) de aeropuertos a menos de 400 km, vía aviationweather.gov (NOAA). Se publican cada hora o cuando pasa algo.</p></div>
+    <div class="card"><h3>¿Qué tan seguro es?</h3><div id="ens"><p>Cargando…</p></div></div>
+  </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap grid2">
+  <div class="card">
+    <h2>Energía para tormentas (CAPE) por modelo</h2>
+    <p class="nota" style="margin-top:-6px">Cuánto "combustible" tiene el aire para armar tormentas, según cada pronóstico. Si la línea sube por encima de 2500, el aire está cargado.</p>
+    <div class="ley" style="margin:0 0 6px"><span><i class="dot" style="background:var(--e)"></i>ECMWF</span><span><i class="dot" style="background:var(--g)"></i>GFS</span><span><i class="dot" style="background:var(--i)"></i>ICON</span><span>Líneas guía: 1000 y 2500 J/kg</span></div>
+    <div class="fig"><svg id="graf" role="img" aria-label="CAPE por modelo en las próximas 48 horas"></svg></div>
+  </div>
+  <div class="card" id="pregunta">
+    <h2>Preguntá</h2>
+    <p class="nota" style="margin-top:0">Por ejemplo: ¿conviene sacar el auto a la noche? ¿a qué hora es lo peor? Claude responde solo con los datos de esta ciudad.</p>
+    <textarea id="q" placeholder="¿Va a granizar esta noche?"></textarea>
+    <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button id="preg" class="pri" style="background:var(--storm);color:#fff">Preguntar</button></div>
+    <div id="resp" aria-live="polite"></div>
+  </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>Detalle</h2>
+  <div class="scroll card" style="padding:8px"><table id="tabla"></table></div>
+  <p class="nota">CAPE y lluvia: E = ECMWF, G = GFS, I = ICON. Cizalladura: diferencia de viento entre ~1,5 km y ~5,5 km de altura; más de 15 m/s favorece tormentas organizadas.</p>
+  <details><summary>Qué significa cada cosa, en palabras simples</summary>
+    <dl class="glos">
+      <dt>ECMWF, GFS, ICON</dt><dd>Tres "computadoras del clima" distintas: la europea, la de Estados Unidos y la alemana. Cada una hace su propio pronóstico. Si las tres dicen lo mismo, es más confiable.</dd>
+      <dt>CAPE</dt><dd>El "combustible" que tiene el aire para armar tormentas. Menos de 1000 es poco; más de 2500 es mucho; más de 4000 es para tormentas muy bravas.</dd>
+      <dt>Índice de elevación</dt><dd>Qué tan fácil sube el aire caliente. Si es negativo, sube solo y forma tormentas; cuanto más negativo (−6, −8), más explosivas.</dd>
+      <dt>CIN</dt><dd>Una "tapa" que frena las tormentas. Si es alta (más de 100), cuesta que arranquen; cuando baja, se pueden largar de golpe.</dd>
+      <dt>Cizalladura</dt><dd>Cuando el viento de arriba sopla distinto que el de abajo. Eso hace que la tormenta dure más y se organice, y ahí aparecen el granizo y los vientos fuertes.</dd>
+      <dt>Granizo posible / probable</dt><dd>Quiere decir que el aire tiene lo necesario para armarlo, no que vaya a caer. La mayoría de las tormentas no largan granizo, cae en franjas angostas, y en Paraguay casi siempre es chico o se derrite antes de llegar al suelo porque el frío de arriba está muy alto.</dd>
+      <dt>Isoterma de 0 °C</dt><dd>La altura donde el aire llega a 0 grados. Si está muy alta (más de 4500 m), el granizo chico se derrite antes de llegar al suelo.</dd>
+      <dt>Probabilidad de lluvia</dt><dd>Qué tan seguro está el pronóstico de que llueva en esa hora. No dice cuánto va a llover.</dd>
+      <dt>Ráfagas</dt><dd>Los golpes de viento más fuertes, de pocos segundos. Son los que quiebran ramas y tiran árboles, no el viento parejo. En la tabla, «máx» es lo que dice el modelo más pesimista.</dd>
+      <dt>Ráfaga en tormenta (reventón)</dt><dd>Cuando una tormenta fuerte larga de golpe el aire frío de arriba, pega contra el suelo y se abre para todos lados. Dura unos minutos pero puede pasar los 100 km/h aunque el pronóstico marque poco viento. Es lo que más árboles y columnas tira en Paraguay.</dd>
+      <dt>Versiones del pronóstico (ensemble)</dt><dd>Los centros del clima corren el mismo pronóstico muchas veces cambiando un poquito el punto de partida: 51 veces el europeo y 31 el estadounidense. Si 40 de cada 100 dan ráfagas fuertes, la chance es de 40 %.</dd>
+      <dt>Aeropuertos (METAR)</dt><dd>Los partes que mandan los aeropuertos cada hora: viento y ráfagas medidos de verdad, y si hay tormenta, granizo o lluvia en ese momento.</dd>
+      <dt>Otros modelos</dt><dd>Además de ECMWF, GFS e ICON, la app mira los pronósticos de Reino Unido, Francia, Canadá, China, Japón y el europeo hecho con inteligencia artificial, para ver si coinciden.</dd>
+      <dt>Escala de daño</dt><dd>40 km/h: ramas chicas. 60: ramas grandes que cortan cables. 80: árboles caídos y cortes de luz. 100 o más: columnas y techos. Con la tierra empapada, todo pasa con 10 km/h menos.</dd>
+    </dl>
+  </details>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>Mirar en vivo</h2>
+  <ul class="fuentes" id="fuentes"></ul>
+  <details><summary>Cómo se calcula el riesgo</summary>
+    <p>Cada hora suma puntos de ambiente: CAPE (500/1000/2000/3000 J/kg = 1 a 4), índice de elevación (−2/−4/−6 = 1 a 3) y cizalladura (10/15/20 m/s = 1 a 3), y resta por inhibición (CIN mayor a 50 o 150 J/kg). Después mira el disparador: probabilidad de lluvia y cuántos modelos dan al menos 0,5 mm. Con disparador, 3 a 4 puntos es moderado, 5 a 6 alto y 7 o más muy alto. Para el CAPE se toma el mayor entre ECMWF y el modelo principal. La lluvia intensa también sube el nivel: 10 mm en una hora en algún modelo es al menos moderado y 20 mm es alto. Granizo posible: CAPE ≥ 1500, cizalladura ≥ 12 m/s e índice ≤ −4; probable si CAPE ≥ 2500, cizalladura ≥ 18 e índice ≤ −6.</p>
+    <p>Viento: la ráfaga prevista es la segunda más alta entre el modelo principal, ECMWF, GFS e ICON, para que una sola corrida exagerada no dispare el aviso; en la tabla, «máx» es la del modelo más pesimista. Cuando el riesgo de tormenta es moderado o más, se estima la ráfaga de un reventón: el 80 % del viento a 1,5 o 3 km de altura (el mayor) más un extra por la energía de la tormenta (10 a 40 km/h según el CAPE, a 60 % si el riesgo es moderado) y 10 km/h más si el aire de arriba está seco (humedad a 3 km menor a 50 %); nunca menos que la ráfaga del modelo + 15 y como mucho 130 km/h. El daño sale de la ráfaga: 40, 60, 80 y 100 km/h. Si la lluvia de las últimas 24 h más la que viene suma 30 mm o más, la tierra está empapada y se suman 10 km/h. Aviso de viento si la ráfaga prevista llega a nivel «árboles», si una tormenta fuerte lo puede hacer, o si 40 de cada 100 versiones del ensemble (ECMWF 51 y GFS 31) dan ráfagas de 80 km/h o más.</p>
+    <p>Coincidencia de lluvia: cuántos de 9 modelos (ECMWF, GFS, ICON, UKMO, Météo-France, GEM, CMA, JMA y ECMWF IA) dan al menos 1 mm en el período. El nivel de riesgo sigue calculándose con ECMWF, GFS e ICON. Mediciones: partes METAR de aeropuertos (aviationweather.gov); se avisa si un aeropuerto a menos de 120 km mide en la última hora y media ráfagas de 70 km/h o más, granizo, turbonada o tornado.</p>
+    <p>Es una guía orientativa armada con criterios usados en meteorología, no un pronóstico oficial. Las tormentas pueden formarse entre los puntos de la grilla y las ráfagas dentro de una tormenta suelen ser mucho más fuertes que las del modelo. Ante alertas, manda la Dirección de Meteorología e Hidrología.</p>
+  </details>
+  <p class="nota" id="pie"></p>
+</div></section>
+</main>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MOD = [['ecmwf_ifs025','E','ECMWF','--e'],['gfs_seamless','G','GFS','--g'],['icon_seamless','I','ICON','--i']];
+const NIV = ['Mínimo','Bajo','Moderado','Alto','Muy alto'];
+// Más pronósticos del mundo para ver si coinciden. Los 4 primeros dan también ráfagas.
+const EXT = [['ukmo_global_deterministic_10km','UKMO','Reino Unido'],['meteofrance_arpege_world','Météo-France','Francia'],['gem_global','GEM','Canadá'],['cma_grapes_global','CMA','China'],['jma_gsm','JMA','Japón'],['ecmwf_aifs025_single','ECMWF IA','Europa, con IA']];
+const METAR_URL = 'https://aviationweather.gov/api/data/metar?bbox=-29,-64,-18,-52&format=json';
+let OBS = { lista: [], t: null };
+const DIAS = ['dom','lun','mar','mié','jue','vie','sáb'];
+const PRINCIPAL = 'temperature_2m,precipitation_probability,precipitation,weather_code,cape,lifted_index,convective_inhibition,wind_gusts_10m,freezing_level_height,wind_speed_850hPa,wind_direction_850hPa,wind_speed_500hPa,wind_direction_500hPa,wind_speed_10m,wind_direction_10m,wind_speed_700hPa,relative_humidity_700hPa';
+// Viento: nivel de daño según la ráfaga (km/h). Con la tierra empapada se suma 10 km/h, porque los árboles se caen con menos.
+const DANO = ['Sin daños', 'Ramas chicas', 'Ramas grandes y cables', 'Árboles y cables', 'Columnas y techos'];
+const DANOTXT = ['no hace daños', 'vuela alguna rama chica y cosas livianas del patio', 'se quiebran ramas grandes, que pueden cortar cables y dejar la zona sin luz', 'se pueden caer árboles enteros arriba de cables y autos; los cortes de luz son probables', 'pueden caer árboles grandes y columnas de luz, y volar chapas de techos'];
+const dano = (g, moj) => { const x = (Number.isFinite(g) ? g : 0) + (moj ? 10 : 0); return x >= 100 ? 4 : x >= 80 ? 3 : x >= 60 ? 2 : x >= 40 ? 1 : 0; };
+const ABR = ['N','NE','E','SE','S','SO','O','NO'];
+const dirI = d => Math.round(((d % 360) + 360) % 360 / 45) & 7;
+const store = { get(k){ try { return localStorage.getItem('tpy-'+k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem('tpy-'+k,v); } catch(e){} } };
+let dl = null, ULT = null, datosDe = '', SNAP = null, cur = null, horas = +(store.get('h') || 12), desk = null, sample = null, filas = [];
+const nat = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.totymetro;
+const enVivo = () => !!(desk || nat);
+const pend = {}; let pid = 0;
+window.__totyResp = (id, ok, text) => { const p = pend[id]; if (!p) return; delete pend[id]; ok ? p[0](text) : p[1](new Error(text)); };
+function natFetch(url, modo){ return new Promise((res, rej) => { const id = ++pid; pend[id] = [res, rej]; nat.postMessage({ type: 'fetch', id, url, as: modo || 'text' }); setTimeout(() => { if (pend[id]) { delete pend[id]; rej(new Error('tiempo agotado')); } }, 45000); }); }
+let cada = [1,3,6].includes(+store.get('cada')) ? +store.get('cada') : 3, timer = null, ultimaAlerta = store.get('al') || '';
+
+const v = (a,i) => (a && a[i] != null) ? a[i] : NaN;
+const uv = (s,d) => { const r = d*Math.PI/180; return [-s*Math.sin(r), -s*Math.cos(r)]; };
+const ahora = () => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Asuncion',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:00`;
+};
+const etq = t => { const [y,m,d] = t.slice(0,10).split('-').map(Number); return `${DIAS[new Date(y,m-1,d).getDay()]} ${+t.slice(11,13)} h`; };
+const f0 = x => Number.isFinite(x) ? Math.round(x) : '–';
+const f1 = x => Number.isFinite(x) ? x.toFixed(1).replace('.',',') : '–';
+
+function hora(h, i){
+  const cape = Math.max(v(h.cape,i), v(h.cape_ecmwf_ifs025,i)) , li = v(h.lifted_index,i), cin = v(h.convective_inhibition,i), pp = v(h.precipitation_probability,i);
+  const a = uv(v(h.wind_speed_850hPa,i), v(h.wind_direction_850hPa,i)), b = uv(v(h.wind_speed_500hPa,i), v(h.wind_direction_500hPa,i));
+  const sh = Math.hypot(b[0]-a[0], b[1]-a[1]) / 3.6;
+  const pm = MOD.map(m => v(h['precipitation_'+m[0]],i)), cm = MOD.map(m => v(h['cape_'+m[0]],i));
+  const gm = MOD.map(m => v(h['wind_gusts_10m_'+m[0]],i)).concat(v(h.wind_gusts_10m,i)).filter(Number.isFinite);
+  const wet = pm.filter(x => x >= 0.5).length;
+  let env = (cape>=3000?4:cape>=2000?3:cape>=1000?2:cape>=500?1:0) + (li<=-6?3:li<=-4?2:li<=-2?1:0) + (sh>=20?3:sh>=15?2:sh>=10?1:0) - (cin>150?2:cin>50?1:0);
+  env = Math.max(0, env);
+  const t = (pp>=60 || wet>=2) ? 2 : (pp>=30 || wet>=1) ? 1 : 0;
+  const pmax = Math.max(...pm.filter(Number.isFinite), v(h.precipitation,i) || 0, 0);
+  let lv = t === 0 ? (env>=5 ? 2 : 0) : env>=7 ? 4 : env>=5 ? 3 : env>=3 ? 2 : 1;
+  lv = Math.max(lv, pmax >= 20 ? 3 : pmax >= 10 ? 2 : 0);
+  const gr = (t>=1 && cape>=1500 && sh>=12 && li<=-4) ? ((cape>=2500 && sh>=18 && li<=-6) ? 2 : 1) : 0;
+  // Ráfaga en tormenta: el aire que baja de una tormenta trae el viento de arriba (~1,5 y 3 km) y lo suma a la caída.
+  // Ráfaga prevista: la segunda más alta entre los modelos (una sola corrida exagerada no manda); gmx = la más pesimista.
+  const gs = gm.slice().sort((a, b) => b - a), gust = gs.length ? gs[Math.min(1, gs.length - 1)] : NaN, gmx = gs.length ? gs[0] : NaN, w850 = v(h.wind_speed_850hPa,i), w700 = v(h.wind_speed_700hPa,i), rh7 = v(h.relative_humidity_700hPa,i);
+  let gT = gust;
+  if (lv >= 2 && Number.isFinite(gust)) {
+    const alto = Math.max(w850 || 0, w700 || 0) * 0.8, extra = (cape>=2500?40:cape>=1500?30:cape>=800?20:10) * (lv>=3 ? 1 : 0.6), seco = rh7 < 50 ? 10 : 0;
+    gT = Math.min(130, Math.max(gust + 15, alto + extra + seco));
+  }
+  return { t:h.time[i], cape, li, cin, sh, pp, pm, pmax, cm, wet, env, lv, gr, gust, gmx, gT, gC: MOD.map(m => v(h['wind_gusts_10m_'+m[0]],i)), gE: EXT.slice(0,4).map(m => v(h['wind_gusts_10m_'+m[0]],i)), pE: EXT.map(m => v(h['precipitation_'+m[0]],i)), e60: v(h.ens_p60,i), e80: v(h.ens_p80,i), e100: v(h.ens_p100,i), en: v(h.ens_n,i), w10: v(h.wind_speed_10m,i), d10: v(h.wind_direction_10m,i), rh7, w700, fzl: v(h.freezing_level_height,i), temp: v(h.temperature_2m,i), lluv: v(h.precipitation,i) };
+}
+
+function rangos(rows, pred){
+  const out = []; let s = null;
+  rows.forEach((r,k) => { if (pred(r)) { if (!s) s = [r, r]; else s[1] = r; } if ((!pred(r) || k === rows.length-1) && s) { out.push(s); s = null; } });
+  return out.map(([a,b]) => a === b ? etq(a.t) : `${etq(a.t)} a ${etq(b.t)}`).slice(0,3).join('; ');
+}
+
+/* ---------- Ahora mismo: satélite GOES-19 (NOAA), rayos GLM (NOAA) y avisos de la DMH ---------- */
+// Calibración de la imagen del sector SSA de 1800x1080 (proyección geoestacionaria, satélite en 75,2° O).
+const CAL = { col0: 468.62, fila0: -336.93, dx: 0.00011190177508937175, dy: 0.00011124127998943448 };
+const DEP = { 'Asunción':'Asunción', 'Luque':'Central', 'San Lorenzo':'Central', 'Villa Hayes':'Hayes', 'Concepción':'Concepción', 'San Pedro':'San Pedro', 'Caacupé':'Cordillera', 'Paraguarí':'Paraguarí', 'Villarrica':'Guairá', 'Coronel Oviedo':'Caaguazú', 'Caazapá':'Caazapá', 'Encarnación':'Itapúa', 'Ciudad del Este':'Alto Paraná', 'San Juan Bautista':'Misiones', 'Pilar':'Ñeembucú', 'Pedro Juan Caballero':'Amambay', 'Salto del Guairá':'Canindeyú', 'Filadelfia':'Boquerón', 'Mariscal Estigarribia':'Boquerón', 'Fuerte Olimpo':'Alto Paraguay' };
+const RUMBO = ['norte','noreste','este','sureste','sur','suroeste','oeste','noroeste'];
+const rumbo = (e, n) => RUMBO[Math.round(((Math.atan2(e, n) * 180 / Math.PI) + 360) % 360 / 45) & 7];
+const sinTilde = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+let AHORA = { ir: null, irPrev: null, glm: null, dmh: null, t: null, error: '' }, AN = null, ahoraTimer = null;
+
+function scanGeo(lat, lon){
+  const RE = 6378137, RP = 6356752.31414, H = 42164160, E2 = 0.0066943800699785, L0 = -75.2 * Math.PI / 180;
+  const la = lat * Math.PI / 180, lo = lon * Math.PI / 180;
+  const pc = Math.atan((RP*RP) / (RE*RE) * Math.tan(la)), rc = RP / Math.sqrt(1 - E2 * Math.cos(pc) ** 2);
+  const sx = H - rc * Math.cos(pc) * Math.cos(lo - L0), sy = -rc * Math.cos(pc) * Math.sin(lo - L0), sz = rc * Math.sin(pc);
+  if (H * (H - sx) < sy*sy + (RE*RE)/(RP*RP) * sz*sz) return null;
+  return [Math.asin(-sy / Math.hypot(sx, sy, sz)), Math.atan(sz / sx)];
+}
+function aPx(lat, lon, f){ const s = scanGeo(lat, lon); return s && [CAL.col0 / f + s[0] / (CAL.dx * f), CAL.fila0 / f - s[1] / (CAL.dy * f)]; }
+// Color de la imagen infrarroja -> fuerza: 0 sin tormenta, 1 nubes altas, 2 tormenta, 3 fuerte, 4 muy fuerte. -1 = línea del mapa.
+function sevIR(r, g, b){
+  if (r > 235 && g > 235 && b > 235) return -1;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+  if (mx - mn < 22) return 0;
+  if (r >= 150 && g < 110 && b < 110) return 4;
+  if (r >= 70 && r > g + 45 && r > b + 45 && g < 60) return 4;
+  if (r >= 200 && g >= 150 && b < 110) return 3;
+  if (r >= 190 && g >= 90 && b < 90) return 3;
+  if (g >= 150 && g > r + 30 && g > b + 40) return 2;
+  if (b >= r + 25) return 1;
+  return 0;
+}
+// Color del mapa de rayos GLM -> 0 nada, 1 pocos, 2 bastantes, 3 muchos.
+function nivRayo(r, g, b){
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+  if (mx < 170 || mx - mn < 110 || b > 110) return 0;
+  if (r >= 200 && g < 170) return 3;
+  if (r >= 200 && g >= 200) return 2;
+  return g >= 170 ? 1 : 0;
+}
+function tsGoes(d){
+  const y = d.getUTCFullYear(), doy = Math.floor((Date.UTC(y, d.getUTCMonth(), d.getUTCDate()) - Date.UTC(y, 0, 1)) / 864e5) + 1;
+  return `${y}${String(doy).padStart(3,'0')}${String(d.getUTCHours()).padStart(2,'0')}${String(d.getUTCMinutes()).padStart(2,'0')}`;
+}
+async function decodificar(b64){
+  const img = new Image(); img.src = 'data:image/jpeg;base64,' + b64; await img.decode();
+  const cv = document.createElement('canvas'); cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+  const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+  return { img, w: cv.width, h: cv.height, px: g.getImageData(0, 0, cv.width, cv.height).data };
+}
+async function imagenIR(fecha){
+  const ts = tsGoes(fecha);
+  return { ts, fecha, ...(await decodificar(await natFetch(`https://cdn.star.nesdis.noaa.gov/GOES19/ABI/SECTOR/ssa/13/${ts}_GOES19-ABI-ssa-13-1800x1080.jpg`, 'base64'))) };
+}
+function leerDMH(html){
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  doc.querySelectorAll('script,style,noscript').forEach(n => n.remove());
+  const L = (doc.body ? doc.body.innerText || doc.body.textContent : '').split('\n').map(s => s.trim()).filter(Boolean);
+  const k = L.findIndex(l => /^Fen[oó]meno esperado/i.test(l));
+  if (k < 0) return { hay: false };
+  const tras = (re) => { const i = L.findIndex((l, j) => j >= k && re.test(l)); if (i < 0) return ''; const v = L[i].replace(re, '').replace(/^\s*:?\s*/, ''); return v || L[i+1] || ''; };
+  const fen = L[k].replace(/^Fen[oó]meno esperado\s*:?\s*/i, '');
+  const fecha = tras(/^Fecha\s*:?/i), hora = tras(/^Hora de emisi[oó]n\s*:?/i).replace(/\s*H\.O\.P\.?/, '');
+  const deps = tras(/^Departamentos afectados\s*:?/i), zona = tras(/^Zona de cobertura\s*:?/i);
+  const det = L.slice(k + 1, k + 6).find(l => l.length > 60 && !/^(Fecha|Hora|Zona|Departamentos)/i.test(l)) || '';
+  return { hay: true, fen, fecha, hora, deps, zona, det };
+}
+async function ahoraMismo(){
+  if (!nat) return;
+  const ahoraUTC = Date.now(), base = new Date(Math.floor(ahoraUTC / 6e5) * 6e5);
+  const tareas = [
+    (async () => { for (let k = 1; k <= 5; k++) { try { return await imagenIR(new Date(base - k * 6e5)); } catch (e) {} } throw new Error('sin imagen del satélite'); })(),
+    natFetch('https://cdn.star.nesdis.noaa.gov/GOES19/GLM/SECTOR/ssa/EXTENT3/900x540.jpg', 'base64').then(decodificar),
+    natFetch('https://www.meteorologia.gov.py/avisos/').then(leerDMH)
+  ];
+  const [ir, glm, dmh] = await Promise.allSettled(tareas);
+  AHORA = { ir: ir.status === 'fulfilled' ? ir.value : null, irPrev: null, glm: glm.status === 'fulfilled' ? glm.value : null, dmh: dmh.status === 'fulfilled' ? dmh.value : null, t: new Date(), error: ir.status === 'rejected' ? ir.reason.message : '' };
+  if (AHORA.ir) { try { AHORA.irPrev = await imagenIR(new Date(AHORA.ir.fecha - 18e5)); } catch (e) {} }
+  render();
+}
+
+function analizar(c){
+  const A = AHORA; if (!A.ir || !c) return null;
+  const p = aPx(c.lat, c.lon, 1); if (!p) return null;
+  const pN = aPx(c.lat + 0.1, c.lon, 1), pE = aPx(c.lat, c.lon + 0.1, 1);
+  const a = pE[0]-p[0], b = pN[0]-p[0], cc = pE[1]-p[1], d = pN[1]-p[1], det = a*d - b*cc;
+  const km = (ux, uy) => { const dlo = (d*ux - b*uy) / det * 0.1, dla = (-cc*ux + a*uy) / det * 0.1; return [dlo * 111.32 * Math.cos(c.lat * Math.PI / 180), dla * 110.57]; };
+  const kmpp = Math.min(Math.hypot(...km(1,0)), Math.hypot(...km(0,1)));
+  const R = Math.ceil(210 / kmpp), x0 = Math.round(p[0]), y0 = Math.round(p[1]);
+  const mirar = (im, radio, f) => {
+    const o = { max: [0,0,0], fuertes: [0,0,0], cerca: null, se: 0, sn: 0, n: 0 };
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+      const x = x0 + dx, y = y0 + dy; if (x < 0 || y < 0 || x >= im.w || y >= im.h) continue;
+      const [e, n] = km(dx, dy), dist = Math.hypot(e, n); if (dist > radio) continue;
+      const i = (y * im.w + x) * 4, s = sevIR(im.px[i], im.px[i+1], im.px[i+2]); if (s < 0) continue;
+      const aro = dist <= 25 ? 0 : dist <= 75 ? 1 : 2;
+      if (dist <= 150) { o.max[aro] = Math.max(o.max[aro], s); if (s >= 3) o.fuertes[aro]++; }
+      if (s >= 3) { o.se += e; o.sn += n; o.n++; if (!o.cerca || dist < o.cerca.d) o.cerca = { d: dist, e, n, s }; }
+    }
+    return o;
+  };
+  const ya = mirar(A.ir, 200), antes = A.irPrev ? mirar(A.irPrev, 200) : null;
+  // Unos pocos píxeles sueltos (bordes de la compresión JPEG) no alcanzan para decir "fuerte".
+  if (ya.max[0] >= 3 && ya.fuertes[0] < 4) ya.max[0] = 2;
+  if (ya.max[1] >= 3 && ya.fuertes[1] < 6) ya.max[1] = 2;
+  let mov = null;
+  if (antes && ya.n >= 25 && antes.n >= 25) {
+    const h = (A.ir.fecha - A.irPrev.fecha) / 36e5, ve = (ya.se/ya.n - antes.se/antes.n) / h, vn = (ya.sn/ya.n - antes.sn/antes.n) / h, v = Math.hypot(ve, vn);
+    const crece = ya.n / antes.n;
+    mov = { v, ve, vn, crece, hacia: v >= 8 && v <= 120 ? rumbo(ve, vn) : null };
+    if (ya.cerca && ya.cerca.d > 25 && mov.hacia) {
+      const acerca = -(ve * ya.cerca.e + vn * ya.cerca.n) / (v * ya.cerca.d);
+      if (acerca > 0.5) mov.eta = Math.round(((ya.cerca.d - 15) / (v * acerca)) * 60);
+    }
+  }
+  let ray = null;
+  if (A.glm) {
+    const q = aPx(c.lat, c.lon, 2), gx = Math.round(q[0]), gy = Math.round(q[1]), r2 = Math.ceil(R / 2);
+    ray = { max: [0,0,0], cerca: null };
+    for (let dy = -r2; dy <= r2; dy++) for (let dx = -r2; dx <= r2; dx++) {
+      const x = gx + dx, y = gy + dy; if (x < 0 || y < 0 || x >= A.glm.w || y >= A.glm.h) continue;
+      const [e, n] = km(dx * 2, dy * 2), dist = Math.hypot(e, n); if (dist > 150) continue;
+      const i = (y * A.glm.w + x) * 4, lv = nivRayo(A.glm.px[i], A.glm.px[i+1], A.glm.px[i+2]); if (!lv) continue;
+      let frio = 0; // sólo cuenta si el satélite ve nube de tormenta ahí (evita luces de ciudad de noche)
+      for (let k = 0; k < 4; k++) { const xi = Math.min(A.ir.w - 1, x*2 + (k & 1)), yi = Math.min(A.ir.h - 1, y*2 + (k >> 1)), j = (yi * A.ir.w + xi) * 4; frio = Math.max(frio, sevIR(A.ir.px[j], A.ir.px[j+1], A.ir.px[j+2])); }
+      if (frio < 2) continue;
+      const aro = dist <= 25 ? 0 : dist <= 75 ? 1 : 2; ray.max[aro] = Math.max(ray.max[aro], lv);
+      if (!ray.cerca || dist < ray.cerca.d) ray.cerca = { d: dist, e, n };
+    }
+  }
+  const dep = DEP[c.nombre] || null, dmh = A.dmh;
+  const enDmh = !!(dmh && dmh.hay && dep && sinTilde(dmh.deps).includes(sinTilde(dep)));
+  const nivel = Math.max(ya.max[0] >= 3 ? ya.max[0] : 0, ya.max[1] >= 4 ? 3 : 0, ray && ray.max[0] ? 3 : 0, mov && mov.eta != null && mov.eta <= 90 ? 3 : 0);
+  return { p, R, kmpp, ya, mov, ray, dep, enDmh, nivel };
+}
+
+function dibujarSat(){
+  const cv = $('#satc'), g = cv.getContext('2d'), A = AHORA;
+  g.fillStyle = '#0c0b12'; g.fillRect(0, 0, cv.width, cv.height);
+  if (!A.ir || !AN) return;
+  const r = Math.round(150 / AN.kmpp), [x, y] = AN.p, k = cv.width / (2 * r);
+  g.imageSmoothingEnabled = true;
+  g.drawImage(A.ir.img, x - r, y - r, 2 * r, 2 * r, 0, 0, cv.width, cv.height);
+  const cx = cv.width / 2, cy = cv.height / 2;
+  g.strokeStyle = '#ffffffcc'; g.lineWidth = 2; g.setLineDash([6, 6]);
+  [25, 75].forEach(km => { g.beginPath(); g.arc(cx, cy, km / AN.kmpp * k, 0, 7); g.stroke(); });
+  g.setLineDash([]); g.strokeStyle = '#ff2bd6'; g.lineWidth = 4;
+  g.beginPath(); g.moveTo(cx - 16, cy); g.lineTo(cx + 16, cy); g.moveTo(cx, cy - 16); g.lineTo(cx, cy + 16); g.stroke();
+}
+
+function textoAhora(){
+  const box = $('#ahoraTxt'), pie = $('#ahoraPie');
+  if (!nat) {
+    $('#satbox').classList.add('oculto');
+    box.innerHTML = '<p>Esta parte mira en vivo el satélite, los rayos y los avisos de la DMH. Funciona en la app El Totymetro para Mac o Windows. Acá podés verlos con los enlaces de «Mirar en vivo».</p>';
+    pie.textContent = ''; return { frases: [], hacer: [] };
+  }
+  const A = AHORA;
+  if (!A.t) { box.innerHTML = '<p>Buscando la última imagen del satélite…</p>'; return { frases: [], hacer: [] }; }
+  if (!AN) { box.innerHTML = `<p>No se pudo leer el satélite ahora (${esc(A.error || 'sin conexión')}). Se vuelve a intentar en 10 minutos.</p>`; }
+  const fr = [], filasH = [], hacer = [];
+  if (AN) {
+    const s = AN.ya, nom = cur.nombre;
+    const sobre = ['Sobre ' + nom + ' no hay nubes de tormenta.', 'Sobre ' + nom + ' hay nubes altas, sin tormenta fuerte.', 'Hay una tormenta encima de ' + nom + '.', 'Hay una tormenta fuerte encima de ' + nom + '.', 'Hay una tormenta muy fuerte justo encima de ' + nom + '.'][s.max[0]];
+    let cercaTxt = '';
+    if (s.max[0] < 3 && s.cerca && s.cerca.d <= 150) cercaTxt = `La tormenta fuerte más cercana está a ${Math.round(s.cerca.d)} km al ${rumbo(s.cerca.e, s.cerca.n)}.`;
+    else if (s.max[0] < 3) cercaTxt = 'No hay tormentas fuertes en 150 km a la redonda.';
+    fr.push(sobre + (cercaTxt ? ' ' + cercaTxt : ''));
+    filasH.push(['Satélite', sobre + (cercaTxt ? ' ' + cercaTxt : '')]);
+    let rTxt = 'No se pudo leer el mapa de rayos.';
+    if (AN.ray) rTxt = AN.ray.max[0] ? 'Están cayendo rayos sobre la ciudad.' : AN.ray.cerca ? `Hay rayos a ${Math.round(AN.ray.cerca.d)} km al ${rumbo(AN.ray.cerca.e, AN.ray.cerca.n)}.` : 'No se detectan rayos en 150 km.';
+    fr.push(rTxt); filasH.push(['Rayos', rTxt]);
+    const m = AN.mov;
+    let mTxt = 'Sin tormentas fuertes para seguir.';
+    if (m) {
+      mTxt = m.hacia ? `Las tormentas de la zona se mueven hacia el ${m.hacia} a unos ${Math.round(m.v / 5) * 5} km/h.` : 'Las tormentas de la zona están casi quietas.';
+      mTxt += m.crece > 1.3 ? ' Están creciendo.' : m.crece < 0.7 ? ' Se están debilitando.' : '';
+      if (m.eta != null) mTxt += ` Si siguen así, la más cercana llegaría en ${m.eta < 60 ? 'unos ' + Math.max(10, Math.round(m.eta / 10) * 10) + ' minutos' : 'más o menos ' + (Math.round(m.eta / 30) / 2).toString().replace('.', ',') + ' horas'}.`;
+      if (m.hacia) fr.push(mTxt);
+    }
+    filasH.push(['Movimiento', mTxt]);
+    if (s.max[0] >= 2 || (AN.ray && AN.ray.max[0])) hacer.push('Hay tormenta ahora: quedate bajo techo y lejos de árboles y postes.');
+    else if (AN.nivel >= 3) hacer.push('Se está acercando una tormenta fuerte: prepará todo ahora.');
+  }
+  const d = A.dmh;
+  let dTxt = 'No se pudo leer la página de la DMH.';
+  if (d && !d.hay) dTxt = 'La DMH no tiene avisos publicados.';
+  if (d && d.hay) {
+    const hoy = ahora().slice(0, 10).split('-').reverse().join('/');
+    const viejo = d.fecha && d.fecha !== hoy;
+    dTxt = `${viejo ? 'Último aviso de la DMH (del ' + d.fecha + ', puede ya no estar vigente)' : 'Aviso de la DMH de hoy, emitido a las ' + d.hora.slice(0, 5)}: ${d.fen}`;
+    if (AN && AN.dep) dTxt += AN.enDmh ? ` Incluye ${AN.dep}.` : ` No menciona ${AN.dep}.`;
+    if (!viejo && AN && AN.enDmh) fr.push('La DMH tiene un aviso que incluye tu zona: ' + d.fen.charAt(0).toLowerCase() + d.fen.slice(1));
+  }
+  filasH.push(['DMH', dTxt]);
+  if (AN || A.dmh) {
+    const grande = AN ? (AN.nivel >= 3 ? (AN.ya.max[0] >= 3 ? 'Tormenta fuerte encima ahora' : 'Tormenta fuerte cerca') : AN.ya.max[0] >= 2 ? 'Tormenta encima ahora' : 'Sin tormentas fuertes encima') : 'Avisos oficiales';
+    box.innerHTML = `<p class="grande" style="color:var(--l${AN ? Math.min(4, Math.max(AN.nivel, AN.ya.max[0])) : 2})">${esc(grande)}</p>` + filasH.map(([k, v]) => `<div class="fila"><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join('');
+  }
+  const hora = A.ir ? A.ir.fecha.toLocaleTimeString('es-PY', { timeZone: 'America/Asuncion', hour: '2-digit', minute: '2-digit' }) : '–';
+  pie.textContent = `Imagen infrarroja del satélite GOES-19 de las ${hora} y mapa de rayos GLM (NOAA, dominio público). Avisos: DMH Paraguay. Se revisa cada 10 minutos. Los colores muestran el frío de los topes de nube: verde, tormenta; amarillo y naranja, fuerte; rojo, muy fuerte.`;
+  dibujarSat();
+  return { frases: fr, hacer };
+}
+
+const DIAL = ['el domingo','el lunes','el martes','el miércoles','el jueves','el viernes','el sábado'];
+function frase(t){
+  const now = ahora(), hoy = now.slice(0,10), hn = +now.slice(11,13), d = t.slice(0,10), h = +t.slice(11,13);
+  const [y,m,dd] = hoy.split('-').map(Number), man = new Date(y, m-1, dd+1);
+  const manS = `${man.getFullYear()}-${String(man.getMonth()+1).padStart(2,'0')}-${String(man.getDate()).padStart(2,'0')}`;
+  const parte = h < 6 ? 'de madrugada' : h < 12 ? 'a la mañana' : h < 19 ? 'a la tarde' : 'a la noche';
+  if (d === hoy) return h < 6 ? 'esta madrugada' : h < 12 ? 'esta mañana' : h < 19 ? 'esta tarde' : 'esta noche';
+  if (d === manS) return (h < 6 && hn >= 12) ? 'esta madrugada' : 'mañana ' + parte;
+  const [a,b,c] = d.split('-').map(Number); return DIAL[new Date(a,b-1,c).getDay()] + ' ' + parte;
+}
+const momento = t => `${frase(t)} (${+t.slice(11,13)}\u00a0h)`;
+function rangoTxt(rows, pred){
+  const k = rows.findIndex(pred); if (k < 0) return '';
+  let j = k; while (j + 1 < rows.length && pred(rows[j+1])) j++;
+  const a = rows[k].t, b = rows[j].t, ha = +a.slice(11,13), hb = +b.slice(11,13);
+  if (k === j) return momento(a);
+  return frase(a) === frase(b) ? `${frase(a)} (de ${ha} a ${hb}\u00a0h)` : `desde ${frase(a)} (${ha}\u00a0h) hasta ${frase(b)} (${hb}\u00a0h)`;
+}
+const LVTXT = [
+  'tranquilo. No se esperan tormentas.',
+  'puede llover o caer alguna tormenta común. Nada para preocuparse.',
+  'puede haber tormentas con rayos y lluvia fuerte por momentos. Conviene estar atento.',
+  'el aire está cargado para tormentas fuertes: lluvia muy intensa, viento fuerte de golpe y muchos rayos.',
+  'el aire está muy cargado: se pueden armar tormentas muy fuertes, de las que hacen daño.'
+];
+function explicar(ven, ext){
+  ext = ext || { frases: [], hacer: [] };
+  const ch = $('#charla'), hc = $('#hacer');
+  if (!ven.length){ ch.innerHTML = '<p>Estos datos ya son viejos y no sirven para las próximas horas. Actualizá la app para ver lo que viene.</p>'; hc.innerHTML = '<li>Actualizá los datos.</li>'; return; }
+  const mx = Math.max(...ven.map(r => r.lv)), grx = Math.max(...ven.map(r => r.gr));
+  const lluv = ven.reduce((a, r) => r.pmax > a.pmax ? r : a, ven[0]);
+  const tot = MOD.map((m,k) => ven.reduce((s,r) => s + (Number.isFinite(r.pm[k]) ? r.pm[k] : 0), 0)), con = tot.filter(x => x >= 1).length;
+  const p = [`<b>En ${esc(cur.nombre)}, en las próximas ${horas} horas:</b> ${LVTXT[mx]}`];
+  if (mx >= 2) p.push(`Lo más complicado sería ${esc(rangoTxt(ven, r => r.lv === mx))}.`);
+  if (grx) p.push(`Podría caer granizo ${esc(cuandoLlano(ven, r => r.gr >= 1))} ${esc(granizoNota(ven))}.`);
+  if (lluv.pmax >= 10) p.push(`La lluvia más fuerte vendría ${esc(momento(lluv.t))}: en una hora puede caer tanta agua que se junta en las calles y se forman raudales.`);
+  else if (lluv.pmax >= 5) p.push(`Por momentos va a llover fuerte, sobre todo ${esc(momento(lluv.t))}.`);
+  const C = consenso(ven);
+  if (C.N >= 5) {
+    if (C.k > 0 && C.k <= C.N / 3) p.push(`Ojo: de ${C.N} pronósticos de distintos países, solo ${C.k} dan lluvia acá. Puede llover fuerte en un barrio y nada en otro.`);
+    else if (C.k >= C.N * 0.7 && mx >= 2) p.push(`${C.k} de ${C.N} pronósticos de distintos países coinciden en que va a llover, así que es bastante seguro.`);
+    else if (C.k > 0 && mx >= 1) p.push(`${C.k} de ${C.N} pronósticos de distintos países dan lluvia: puede que sí, puede que no.`);
+  } else if (con === 1 || con === 2) p.push('Ojo: los pronósticos no se ponen de acuerdo. Puede llover fuerte en un barrio y nada en otro.');
+  else if (con === 3 && mx >= 2) p.push('Los tres pronósticos coinciden en que va a llover, así que es bastante seguro.');
+  const W = resumenViento(ven);
+  let wTxt = `<b>Viento:</b> va a soplar del ${esc(W.dom)}` + (W.g0 && W.g0.gust >= 30 ? `, con ráfagas de hasta ${f0(W.g0.gust)} km/h ${esc(momento(W.g0.t))}.` : ', sin ráfagas fuertes.');
+  if (W.d0 >= 1) wTxt += ` Con ese viento ${esc(DANOTXT[W.d0])}.`;
+  if (W.gT && W.dT > W.d0) wTxt += ` Pero si una tormenta fuerte pasa justo por tu zona, el viento puede soplar de golpe a unos ${f0(W.gT.gT)} km/h durante unos minutos: ${esc(DANOTXT[W.dT])}.`;
+  if (W.moj && W.dT >= 2) wTxt += ' Ojo: la tierra está empapada y así los árboles se caen más fácil.';
+  const E60 = ensMax(ven, 'e60'), E80 = ensMax(ven, 'e80');
+  if (E80 && E80.e80 >= 0.1) wTxt += ` De ${E80.en} versiones del pronóstico, ${Math.round(E80.e80 * 100)} de cada 100 dan ráfagas de más de 80 km/h ${esc(momento(E80.t))}.`;
+  else if (E60 && E60.e60 >= 0.1) wTxt += ` De ${E60.en} versiones del pronóstico, ${Math.round(E60.e60 * 100)} de cada 100 dan ráfagas de más de 60 km/h ${esc(momento(E60.t))}.`;
+  const MA = medidoAhora();
+  if (MA && MA.L[0] && MA.L[0].edad <= 120 && MA.L[0].d <= 60) wTxt += ` Ahora en el ${esc(MA.L[0].nom.replace(/^Aeropuerto/, 'aeropuerto'))} miden viento ${esc(MA.L[0].dir)} a ${f0(MA.L[0].v)} km/h${Number.isFinite(MA.L[0].g) ? ' con ráfagas de ' + f0(MA.L[0].g) + ' km/h' : ''}.`;
+  if (W.giro) wTxt += ` Cerca de las ${+W.giro.t.slice(11,13)} h el viento cambia del ${esc(W.giro.de)} al ${esc(W.giro.a)}: muchas veces eso trae un golpe de viento fuerte.`;
+  p.push(wTxt);
+  if (ext.frases.length) p.unshift(`<b>Ahora mismo:</b> ${esc(ext.frases.join(' '))}`);
+  ch.innerHTML = p.map(x => `<p>${x}</p>`).join('');
+  const pr = ven.find(r => r.lv >= 3), auto = !pr || pr.t <= ahora() ? 'Guardá el auto bajo techo ya mismo.' : `Guardá el auto bajo techo antes de las ${+pr.t.slice(11,13)} h (${frase(pr.t)}).`;
+  const L = mx === 0 ? ['Nada especial. Disfrutá el día.'] : mx === 1 ? ['Llevá paraguas por las dudas.'] : mx === 2 ? ['Llevá paraguas y mirá el cielo de vez en cuando.', 'Si hay rayos, quedate bajo techo.', 'Volvé a mirar esta app más tarde.'] : [
+    auto,
+    'Entrá todo lo que el viento pueda volar: sillas, macetas, ropa tendida.',
+    'Si hay muchos rayos, desenchufá la tele y la compu.',
+    ...(lluv.pmax >= 10 ? ['No cruces calles con agua corriendo: un raudal puede arrastrar un auto.'] : []),
+    ...(grx ? ['Si cae granizo, quedate adentro y lejos de las ventanas.'] : []),
+    'Revisá las alertas oficiales de la DMH (meteorologia.gov.py).'
+  ];
+  const V = W.dT >= 2 ? [
+    'No dejes el auto debajo de árboles ni al lado de cables o columnas de luz.',
+    ...(W.dT >= 3 ? ['Cuando sople fuerte, alejate de árboles, carteles y columnas de la ANDE.', 'Cargá el celular y tené una linterna a mano por si se corta la luz.'] : []),
+    'Si ves un cable caído, no lo toques ni pises el agua cerca: avisá a la ANDE (160) o llamá al 911.'
+  ] : [];
+  const base = mx === 0 && (ext.hacer.length || V.length) ? [] : L;
+  hc.innerHTML = ext.hacer.concat(V, base).map(x => `<li>${esc(x)}</li>`).join('');
+}
+
+/* ---------- Granizo: siempre con la aclaración, para no creer que va a granizar seguro ---------- */
+// Cuándo, sin paréntesis (para que la aclaración del granizo vaya sola entre paréntesis).
+function cuandoLlano(rows, pred){
+  const k = rows.findIndex(pred); if (k < 0) return '';
+  let j = k; while (j + 1 < rows.length && pred(rows[j+1])) j++;
+  const a = rows[k].t, b = rows[j].t, ha = +a.slice(11,13), hb = +b.slice(11,13);
+  if (k === j) return `${frase(a)}, a las ${ha} h`;
+  return frase(a) === frase(b) ? `${frase(a)}, entre las ${ha} y las ${hb} h` : `desde ${frase(a)} a las ${ha} h hasta ${frase(b)} a las ${hb} h`;
+}
+function granizoNota(rows, corto){
+  const g = rows.filter(r => r.gr >= 1); if (!g.length) return '';
+  const fzs = g.map(r => r.fzl).filter(Number.isFinite), fz = fzs.length ? Math.min(...fzs) : NaN, grx = Math.max(...g.map(r => r.gr));
+  const tam = fz > 4500 ? 'si cae, lo más probable es que sea chico o que se derrita antes de llegar al suelo'
+    : grx === 2 ? 'si cae, puede llegar al suelo sin derretirse' : 'si cae, lo más probable es que sea chico';
+  if (corto) return `(no es seguro; ${tam})`;
+  return `(${grx === 2 ? 'aun siendo probable, no es seguro: cae en franjas angostas y puede no tocar tu barrio' : 'posible no quiere decir que vaya a caer: la mayoría de las tormentas no largan granizo, y cuando cae es en franjas angostas'}; ${tam})`;
+}
+
+/* ---------- Viento ---------- */
+const pct = x => Number.isFinite(x) ? Math.round(x * 100) + '%' : '–';
+function ensMax(ven, k){ return ven.reduce((a, r) => Number.isFinite(r[k]) && (!a || r[k] > a[k]) ? r : a, null); }
+function consenso(ven){
+  const tot = ven.length ? ven[0].pm.concat(ven[0].pE).map((_, j) => { let s = 0, hay = false; ven.forEach(r => { const x = r.pm.concat(r.pE)[j]; if (Number.isFinite(x)) { s += x; hay = true; } }); return hay ? s : NaN; }) : [];
+  const con = tot.filter(Number.isFinite); return { k: con.filter(x => x >= 1).length, N: con.length };
+}
+// Aeropuertos (METAR): viento medido de verdad.
+const NOMAP = { SGAS: 'Aeropuerto de Luque (Silvio Pettirossi)', SGES: 'Aeropuerto de Minga Guazú (Guaraní)', SGEN: 'Aeropuerto de Encarnación', SGPJ: 'Aeropuerto de Pedro Juan Caballero', SGME: 'Aeropuerto de Mariscal Estigarribia', SGCO: 'Aeropuerto de Concepción' };
+const PAIS = { AR: 'Argentina', BR: 'Brasil', PY: 'Paraguay', BO: 'Bolivia' };
+function nomAero(m){
+  if (NOMAP[m.icaoId]) return NOMAP[m.icaoId];
+  const p = String(m.name || m.icaoId).split(',').map(x => x.trim()), lugar = p[0].replace(/\s+(Intl|Arpt|Rgnl|Airport)$/i, '');
+  return `${lugar} (${PAIS[p[p.length - 1]] || p[p.length - 1]})`;
+}
+function distKm(a, b, c, d){ const R = 6371, r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); }
+function tiempoTxt(wx){
+  if (!wx) return '';
+  const p = [], sinVC = wx.replace(/VC\w+/g, '');
+  if (/FC/.test(wx)) p.push('tornado o tromba');
+  if (/SQ/.test(wx)) p.push('turbonada');
+  if (/GR|GS/.test(wx)) p.push('granizo');
+  if (/TS/.test(sinVC)) p.push('tormenta'); else if (/VCTS/.test(wx)) p.push('tormenta cerca');
+  if (/RA/.test(sinVC)) p.push(/\+\w*RA/.test(sinVC) ? 'lluvia fuerte' : /-\w*RA/.test(sinVC) ? 'lluvia débil' : 'lluvia'); else if (/VCSH/.test(wx)) p.push('chaparrones cerca');
+  if (/DZ/.test(wx)) p.push('llovizna');
+  if (/FG/.test(wx)) p.push('niebla'); else if (/BR/.test(wx)) p.push('neblina');
+  if (/FU|HZ/.test(wx)) p.push('humo o bruma');
+  return p.join(', ');
+}
+function estaciones(){
+  if (!cur) return [];
+  return (OBS.lista || []).filter(m => Number.isFinite(m.lat) && Number.isFinite(m.lon) && m.obsTime).map(m => {
+    const d = distKm(cur.lat, cur.lon, m.lat, m.lon), edad = (Date.now() / 1000 - m.obsTime) / 60;
+    const v = Number.isFinite(m.wspd) ? m.wspd * 1.852 : NaN, g = Number.isFinite(m.wgst) ? m.wgst * 1.852 : NaN, tt = tiempoTxt(m.wxString);
+    const sev = (/granizo|tornado|turbonada/.test(tt) || g >= 70) ? 4 : g >= 50 ? 3 : /tormenta/.test(tt) ? 2 : /lluvia/.test(tt) ? 1 : 0;
+    return { m, d, edad, v, g, tt, sev, nom: nomAero(m), dir: Number.isFinite(m.wdir) ? 'del ' + RUMBO[dirI(m.wdir)] : 'variable' };
+  }).filter(o => o.d <= 400 && o.edad <= 360).sort((a, b) => a.d - b.d).slice(0, 5);
+}
+const haceTxt = min => min < 60 ? `hace ${Math.max(1, Math.round(min))} min` : `hace ${Math.round(min / 60)} h`;
+function medidoAhora(){
+  const box = $('#obs'), L = estaciones();
+  if (!(OBS.lista || []).length) { box.innerHTML = `<p>${enVivo() ? 'Buscando mediciones de aeropuertos…' : 'No hay mediciones guardadas.'}</p>`; return null; }
+  if (!L.length) { box.innerHTML = '<p>No hay aeropuertos con mediciones recientes cerca de esta ciudad.</p>'; return null; }
+  box.innerHTML = L.map(o => `<div class="obsf" style="border-color:var(--l${o.sev})"><b>${esc(o.nom)}</b> <span class="nota">${Math.round(o.d)} km · ${haceTxt(o.edad)}</span><br>Viento ${esc(o.dir)} a ${f0(o.v)} km/h${Number.isFinite(o.g) ? `, <b>ráfagas de ${f0(o.g)} km/h</b>` : ', sin ráfagas'}${o.tt ? ' · ' + esc(o.tt) : ''}</div>`).join('')
+    + (L[0].edad > 120 ? `<p class="nota">Estas mediciones tienen ${Math.round(L[0].edad / 60)} horas. ${enVivo() ? '' : 'En la app para Mac o Windows se actualizan solas.'}</p>` : '');
+  const fuerte = L.find(o => o.d <= 120 && o.edad <= 90 && o.sev >= 4);
+  return { L, fuerte };
+}
+async function observar(){
+  if (!enVivo()) return;
+  try { const r = await getJSON(METAR_URL); if (Array.isArray(r)) { OBS = { lista: r, t: new Date() }; if (cur && ULT) { medidoAhora(); revisar(ULT.ini); } } } catch (e) {}
+}
+function seguro(ven){
+  const box = $('#ens');
+  const e60 = ensMax(ven, 'e60'), e80 = ensMax(ven, 'e80'), e100 = ensMax(ven, 'e100'), n = e60 ? e60.en : NaN;
+  const barra = (txt, r, k, col) => `<div class="ensf"><div class="ensl"><span>${txt}</span><b>${r ? pct(r[k]) : '–'}</b></div><div class="ensb"><i style="width:${r && r[k] > 0 ? Math.max(1.5, r[k] * 100) : 0}%;background:var(--l${col})"></i></div>${r && r[k] >= 0.05 ? `<span class="nota">la hora más complicada: ${esc(momento(r.t))}</span>` : ''}</div>`;
+  const max = (r, k) => Math.max(...ven.map(x => x[k][r]).filter(Number.isFinite));
+  const mods = MOD.map((m, j) => [m[2], max(j, 'gC')]).concat(EXT.slice(0, 4).map((m, j) => [m[1], max(j, 'gE')])).filter(x => Number.isFinite(x[1])).sort((a, b) => b[1] - a[1]);
+  const C = consenso(ven);
+  box.innerHTML = (e60 ? `<p>Chance de ráfagas en las próximas ${horas} h, según ${n} versiones del pronóstico europeo y estadounidense:</p>`
+      + barra('Más de 60 km/h (ramas grandes, cables)', e60, 'e60', 2) + barra('Más de 80 km/h (árboles)', e80, 'e80', 3) + barra('Más de 100 km/h (columnas)', e100, 'e100', 4)
+      + '<p class="nota">Las versiones no ven bien los reventones de una tormenta: si pasa una fuerte, mirá también la «ráfaga en tormenta».</p>'
+      : '<p>No hay datos del ensemble para estas horas.</p>')
+    + (mods.length ? `<h3 style="margin-top:14px">Ráfaga máxima según cada modelo</h3>` + mods.map(([nm, g]) => `<div class="modf"><span>${esc(nm)}</span><div class="ensb"><i style="width:${Math.min(100, g / 1.2)}%;background:var(--l${dano(g, false)})"></i></div><b>${f0(g)}</b></div>`).join('') : '')
+    + (C.N >= 5 ? `<p style="margin-top:12px"><b>Lluvia:</b> ${C.k} de ${C.N} modelos de distintos países dan al menos 1 mm en estas ${horas} h.</p>` : '');
+}
+
+function resumenViento(ven){
+  const max = (rows, k) => rows.reduce((a, r) => (Number.isFinite(r[k]) && (!a || r[k] > a[k])) ? r : a, null);
+  const g0 = max(ven, 'gust'), tor = ven.filter(r => r.lv >= 2), gT = tor.length ? max(tor, 'gT') : null;
+  const d0 = Math.max(0, ...ven.map(r => r.dn0)), dT = Math.max(d0, ...ven.map(r => r.dnT));
+  const dT3 = Math.max(0, ...ven.filter(r => r.lv >= 3).map(r => r.dnT));
+  let su = 0, sv = 0; ven.forEach(r => { if (Number.isFinite(r.w10) && Number.isFinite(r.d10)) { const [a, b] = uv(r.w10, r.d10); su += a; sv += b; } });
+  const dom = RUMBO[dirI(Math.atan2(-su, -sv) * 180 / Math.PI)];
+  let giro = null;
+  for (let k = 3; k < ven.length && !giro; k++) {
+    const a = ven[k-3], b = ven[k];
+    if (![a.d10, b.d10, a.w10, b.w10].every(Number.isFinite) || a.w10 < 10 || b.w10 < 10) continue;
+    const dif = Math.abs(((b.d10 - a.d10 + 540) % 360) - 180);
+    if (dif >= 100) giro = { t: b.t, de: RUMBO[dirI(a.d10)], a: RUMBO[dirI(b.d10)] };
+  }
+  return { g0, gT, d0, dT, dT3, dom, giro, moj: ven.some(r => r.moj) };
+}
+const capi = t => t.charAt(0).toUpperCase() + t.slice(1);
+
+function viento(ven){
+  const vv = $('#vver'), esc_ = $('#escala');
+  if (!ven.length) { vv.innerHTML = '<p class="k">Sin datos para las próximas horas</p>'; esc_.innerHTML = ''; return null; }
+  const W = resumenViento(ven), conTor = W.gT && W.dT > W.d0;
+  const l24 = cur.lluvia24;
+  vv.innerHTML = `<p class="k">${esc(cur.nombre)} · próximas ${horas} h · ${conTor ? 'en el peor caso' : 'lo esperable'}</p>
+    <div class="nivel" style="color:var(--l${W.dT})">${esc(DANO[W.dT])}</div>
+    <p><b>Ráfagas previstas:</b> ${W.g0 ? `hasta ${f0(W.g0.gust)} km/h, ${esc(momento(W.g0.t))}. ${esc(capi(DANOTXT[W.d0]))}.` : 'sin datos.'}</p>
+    ${conTor ? `<p><b>Si pasa una tormenta fuerte:</b> ráfagas de unos ${f0(W.gT.gT)} km/h por unos minutos (${esc(rangos(ven, r => r.lv >= 2 && r.dnT === W.dT))}): ${esc(DANOTXT[W.dT])}.</p>` : W.gT ? `<p><b>Con tormenta:</b> ráfagas de hasta unos ${f0(W.gT.gT)} km/h, sin cambiar mucho el daño esperado.</p>` : ''}
+    <p><b>Dirección:</b> viento del ${esc(W.dom)}${W.giro ? `. Cerca de las ${+W.giro.t.slice(11,13)} h ${esc(frase(W.giro.t))} gira del ${esc(W.giro.de)} al ${esc(W.giro.a)}: suele ser la entrada de un frente o de una tormenta, con golpes de viento.` : '.'}</p>
+    ${Number.isFinite(l24) ? `<p><b>Tierra:</b> ${f0(l24)} mm de lluvia en las últimas 24 h${W.moj ? ' (con lo que viene, la tierra queda empapada: los árboles se caen con menos viento y la escala de daño se corre un escalón).' : '.'}</p>` : ''}`;
+  const R = ['menos de 40 km/h', '40 a 60 km/h', '60 a 80 km/h', '80 a 100 km/h', 'más de 100 km/h'];
+  esc_.innerHTML = DANO.map((d, k) => {
+    const tags = (k === W.d0 ? '<span class="tag">Pronóstico</span>' : '') + (conTor && k === W.dT ? '<span class="tag">Si pasa una tormenta</span>' : '');
+    return `<li class="${tags ? 'on' : ''}" style="--c:var(--l${k});${k === 0 || k === 2 ? '--tc:#15131c' : ''}"><b>${esc(d)}</b><span class="kmh">${R[k]}</span>${esc(capi(DANOTXT[k]))}.${tags ? '<br>' + tags : ''}</li>`;
+  }).join('');
+  return W;
+}
+
+const gv = $('#gvien');
+function dibujarViento(){
+  if (!filas.length) return;
+  const W = gv.clientWidth, H = gv.clientHeight, L = 40, R = 8, T = 10, B = 46, n = filas.length;
+  const ymax = Math.max(110, ...filas.map(r => r.lv >= 2 ? r.gT : r.gust).filter(Number.isFinite)) * 1.06;
+  const x = i => L + (W - L - R) * i / Math.max(1, n - 1), y = c => T + (H - T - B) * (1 - c / ymax);
+  let s = '';
+  [[0,''],[40,''],[60,'ramas grandes y cables'],[80,'árboles'],[100,'columnas y techos']].forEach(([c, t], k) => {
+    s += `<line x1="${L}" x2="${W-R}" y1="${y(c)}" y2="${y(c)}" stroke="${k > 1 ? `var(--l${k})` : 'var(--line)'}" ${c ? 'stroke-dasharray="4 4"' : ''} ${k > 1 ? 'stroke-opacity=".75"' : ''}/><text x="${L-6}" y="${y(c)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${c}</text>`;
+    if (t) s += `<text x="${W-R-4}" y="${y(c)-4}" text-anchor="end" font-size="11" fill="var(--mute)">${t}</text>`;
+  });
+  const paso = W < 520 ? 12 : 6, pf = W < 520 ? 6 : 3;
+  filas.forEach((r, i) => {
+    const hh = +r.t.slice(11,13);
+    if (hh % paso === 0) s += `<text x="${x(i)}" y="${H-6}" text-anchor="middle" font-size="12" fill="var(--mute)">${hh === 0 ? esc(etq(r.t).split(' ')[0]) : hh + ' h'}</text>`;
+    if (hh % pf === 0 && Number.isFinite(r.d10)) s += `<g transform="translate(${x(i).toFixed(1)},${H-30}) rotate(${Math.round(r.d10)})"><path d="M0,-7 L0,7 M-3.5,2.5 L0,7 L3.5,2.5" fill="none" stroke="var(--mute)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+  });
+  const ini = filas.findIndex(r => r.t >= ahora());
+  if (ini >= 0) s += `<line x1="${x(ini)}" x2="${x(ini)}" y1="${T}" y2="${H-B}" stroke="var(--ink)" stroke-width="1"/><text x="${x(ini)+4}" y="${T+12}" font-size="12" fill="var(--ink)">ahora</text>`;
+  const linea = (k, col, w, extra) => { const pts = filas.map((r, i) => Number.isFinite(r[k]) ? `${x(i).toFixed(1)},${y(r[k]).toFixed(1)}` : null).filter(Boolean).join(' '); if (pts) s += `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round" ${extra || ''}/>`; };
+  linea('w10', 'var(--mute)', 1.6);
+  linea('gust', 'var(--storm)', 2.2);
+  let seg = [];
+  const cerrar = () => { if (seg.length > 1) s += `<polyline points="${seg.join(' ')}" fill="none" stroke="var(--l3)" stroke-width="2.4" stroke-dasharray="6 4" stroke-linejoin="round"/>`; else if (seg.length) s += `<circle cx="${seg[0].split(',')[0]}" cy="${seg[0].split(',')[1]}" r="3.5" fill="var(--l3)"/>`; seg = []; };
+  filas.forEach((r, i) => { if (r.lv >= 2 && Number.isFinite(r.gT)) seg.push(`${x(i).toFixed(1)},${y(r.gT).toFixed(1)}`); else cerrar(); });
+  cerrar();
+  gv.innerHTML = s;
+}
+new ResizeObserver(dibujarViento).observe(gv);
+
+function render(){
+  if (!cur) return;
+  const h = cur.hourly, n = h.time.length, now = ahora();
+  let ini = h.time.findIndex(t => t >= now);
+  const viejo = ini < 0;
+  if (viejo) ini = n;
+  filas = []; for (let i = 0; i < n; i++) filas.push(hora(h,i));
+  const l24 = Number.isFinite(cur.lluvia24) ? cur.lluvia24 : 0; let acum = l24;
+  filas.forEach((r, i) => { if (i >= ini) acum += Number.isFinite(r.lluv) ? r.lluv : 0; r.moj = (i >= ini ? acum : l24) >= 30; r.dn0 = dano(r.gust, r.moj); r.dnT = r.lv >= 2 ? Math.max(r.dn0, dano(r.gT, r.moj)) : r.dn0; });
+  const ven = filas.slice(ini, ini + horas);
+  ULT = { ini, ven };
+  document.querySelectorAll('#chips button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.h === horas));
+
+  const ver = $('#ver');
+  if (!ven.length){
+    ver.innerHTML = `<p class="k">Sin datos para las próximas horas</p><p>Estos datos son de ${esc(etq(h.time[0]))} y ya pasaron. ${enVivo() ? 'Tocá «Actualizar ahora».' : 'Instalá la app para datos en vivo o pedile a Claude que vuelva a compilar los datos.'}</p>`;
+  } else {
+    const mx = Math.max(...ven.map(r => r.lv)), grx = Math.max(...ven.map(r => r.gr)), gx = Math.max(...ven.map(r => r.gust).filter(Number.isFinite), 0), Wv = resumenViento(ven);
+    const tot = MOD.map((m,k) => ven.reduce((s,r) => s + (Number.isFinite(r.pm[k]) ? r.pm[k] : 0), 0));
+    const conLluvia = tot.filter(x => x >= 1).length;
+    const C9 = consenso(ven);
+    const acuerdo = C9.N >= 5 ? `${C9.k} de ${C9.N} modelos de distintos países dan lluvia${C9.k && C9.k <= C9.N / 3 ? ': tormentas aisladas, pueden caer en un barrio y en otro no' : C9.k >= C9.N * 0.7 ? ': buena coincidencia' : ''}.` : conLluvia === 3 ? 'Los tres modelos dan lluvia: buena coincidencia.' : conLluvia === 0 ? 'Ningún modelo da lluvia importante.' : 'Los modelos no coinciden: tormentas aisladas, pueden caer en un barrio y en otro no.';
+    const peor = mx > 0 ? rangos(ven, r => r.lv === mx) : '';
+    const lluv = ven.reduce((a, r) => r.pmax > a.pmax ? r : a, ven[0]);
+    const k = lluv.pm.indexOf(lluv.pmax), quien = k >= 0 ? MOD[k][2] : 'modelo principal';
+    ver.innerHTML = `<p class="k">${esc(cur.nombre)} · próximas ${horas} h</p>
+      <div class="nivel" style="color:var(--l${mx})">${NIV[mx]}</div>
+      ${mx > 0 ? `<p><b>Peor momento:</b> ${esc(peor)}</p>` : '<p>Sin señales de tormenta en este período.</p>'}
+      <p><b>Granizo:</b> ${grx === 2 ? 'probable' : grx === 1 ? 'posible' : 'poco probable'}${grx ? ', ' + esc(rangos(ven, r => r.gr >= 1)) + ' ' + esc(granizoNota(ven)) : ''}.</p>
+      ${lluv.pmax >= 5 ? `<p><b>Lluvia más intensa:</b> ${f1(lluv.pmax)} mm en una hora (${esc(quien)}), ${esc(etq(lluv.t))}${lluv.pmax >= 20 ? '. Riesgo de raudales y calles anegadas.' : '.'}</p>` : ''}
+      <p><b>Viento:</b> ráfagas de hasta ${f0(gx)} km/h${Wv.gT && Wv.dT > Wv.d0 ? `; si pasa una tormenta fuerte, unos ${f0(Wv.gT.gT)} km/h (${esc(DANO[Wv.dT].toLowerCase())})` : ` (${esc(DANO[Wv.d0].toLowerCase())})`}. Detalle en «Viento».</p>
+      <p><b>Lluvia total:</b> ECMWF ${f1(tot[0])} mm · GFS ${f1(tot[1])} mm · ICON ${f1(tot[2])} mm. ${acuerdo}</p>`;
+  }
+
+  const fin = ini + horas;
+  $('#franja').innerHTML = filas.map((r,i) => `<div class="h${i < ini || i >= fin ? ' fuera' : ''}" title="${esc(etq(r.t))}: ${NIV[r.lv]}, lluvia ${f0(r.pp)}%">${r.gr ? '<span class="gr">▲</span>' : ''}<div class="b" style="height:${Math.max(4, Number.isFinite(r.pp) ? r.pp * .85 : 4)}%;background:var(--l${r.lv})"></div></div>`).join('');
+  $('#ejes').innerHTML = filas.map(r => `<span>${+r.t.slice(11,13) % 6 === 0 ? esc(+r.t.slice(11,13) === 0 ? etq(r.t).split(' ')[0] : r.t.slice(11,13)) : ''}</span>`).join('');
+
+  $('#tabla').innerHTML = `<thead><tr><th>Hora</th><th>Riesgo</th><th>Granizo</th><th>CAPE E/G/I</th><th>Índice elev.</th><th>CIN</th><th>Cizalladura</th><th>Prob. lluvia</th><th>Lluvia mm E/G/I</th><th>Viento</th><th>Ráfagas</th><th>Ráfaga en tormenta</th><th>Daño posible</th><th>Chance ráfaga ≥60 / ≥80</th><th>Isoterma 0°</th><th>Temp.</th></tr></thead><tbody>` +
+    ven.map(r => `<tr><td>${esc(etq(r.t))}</td><td><i class="dot" style="background:var(--l${r.lv})"></i>${NIV[r.lv]}</td><td>${['–','posible','probable'][r.gr]}</td><td>${r.cm.map(f0).join(' / ')}</td><td>${f1(r.li)}</td><td>${f0(r.cin)}</td><td>${f0(r.sh)} m/s</td><td>${f0(r.pp)}%</td><td>${r.pm.map(f1).join(' / ')}</td><td>${Number.isFinite(r.d10) ? ABR[dirI(r.d10)] : ''} ${f0(r.w10)} km/h</td><td>${f0(r.gust)}${r.gmx - r.gust >= 8 ? ` <span class="nota">(máx ${f0(r.gmx)})</span>` : ''} km/h</td><td>${r.lv >= 2 ? '~' + f0(r.gT) + ' km/h' : '–'}</td><td style="text-align:left"><i class="dot" style="background:var(--l${r.dnT})"></i>${DANO[r.dnT]}</td><td>${pct(r.e60)} / ${pct(r.e80)}</td><td>${f0(r.fzl)} m</td><td>${f1(r.temp)}°</td></tr>`).join('') + '</tbody>';
+
+  const la = cur.lat.toFixed(2), lo = cur.lon.toFixed(2);
+  const F = [
+    ['Windy · tormentas', 'Rayos previstos por hora', `https://www.windy.com/-Thunderstorms-thunder?thunder,${la},${lo},9`],
+    ['Windy · satélite', 'Nubes y rayos en vivo (usá Infra)', `https://www.windy.com/-Satellite-satellite?satellite,${la},${lo},8`],
+    ['Windy · CAPE', 'Mapa de energía para tormentas', `https://www.windy.com/-CAPE-Index-cape?cape,${la},${lo},8`],
+    ['Windy · ráfagas', 'Viento máximo previsto', `https://www.windy.com/-Wind-gusts-gust?gust,${la},${lo},8`],
+    ['Blitzortung', 'Rayos en tiempo real', `https://map.blitzortung.org/#8/${la}/${lo}`],
+    ['DMH Paraguay', 'Alertas y pronóstico oficial', 'https://www.meteorologia.gov.py/'],
+    ['SMN Argentina', 'Radares cerca de la frontera', 'https://www.smn.gob.ar/radar'],
+    ['RAMMB SLIDER', 'Satélite GOES en alta resolución', 'https://rammb-slider.cira.colostate.edu/'],
+    ['Aeropuertos (METAR)', 'Viento y tormentas medidos ahora', 'https://aviationweather.gov/data/metar/?id=SGAS,SGES,SGEN,SARF,SARE,SARP&hours=3&decoded=1'],
+    ['Open-Meteo', 'Fuente de los pronósticos de esta app', 'https://open-meteo.com/']
+  ];
+  $('#fuentes').innerHTML = F.map(([a,b,u]) => `<li><a href="${esc(u)}" target="_blank" rel="noopener"><b>${esc(a)}</b><span>${esc(b)}</span></a></li>`).join('');
+  dibujar(); dibujarViento(); viento(ven); seguro(ven); medidoAhora();
+  AN = analizar(cur);
+  const ext = textoAhora();
+  explicar(ven, ext);
+  revisar(ini);
+}
+
+async function revisar(ini){
+  const ven = ini < filas.length ? filas.slice(ini, ini + 12) : [];
+  const mx = ven.length ? Math.max(...ven.map(r => r.lv)) : 0, gr = ven.length ? Math.max(...ven.map(r => r.gr)) : 0;
+  const tipoAhora = !AN || AN.nivel < 3 ? '' : AN.ya.max[0] >= 3 ? 'encima' : AN.ray && AN.ray.max[0] ? 'rayos' : AN.mov && AN.mov.eta != null ? 'acerca' : 'cerca';
+  const dmhHoy = AHORA.dmh && AHORA.dmh.hay && AHORA.dmh.fecha === ahora().slice(0, 10).split('-').reverse().join('/');
+  const dmhAl = !!(AN && AN.enDmh && dmhHoy);
+  const W = ven.length ? resumenViento(ven) : null;
+  const E80 = ven.length ? ensMax(ven, 'e80') : null, eAl = !!E80 && E80.e80 >= 0.4;
+  const MA = cur ? medidoAhora() : null, oAl = !!(MA && MA.fuerte);
+  const vAl = !!W && (W.d0 >= 3 || W.dT3 >= 3 || eAl);
+  const hay = mx >= 3 || gr >= 1 || !!tipoAhora || dmhAl || vAl || oAl;
+  $('#alerta').classList.toggle('oculto', !hay);
+  if (desk) desk.app.dock.setBadge(hay ? '!' : '').catch(() => {});
+  if (nat) nat.postMessage({ type: 'badge', text: hay ? '!' : '' });
+  if (!hay) return;
+  const cuando = rangoTxt(ven, r => r.lv === mx) || rangoTxt(ven, r => r.gr >= 1);
+  const partes = [];
+  if (tipoAhora === 'encima') partes.push(`Ahora hay una tormenta fuerte encima de ${cur.nombre}.`);
+  else if (tipoAhora === 'rayos') partes.push(`Ahora están cayendo rayos sobre ${cur.nombre}.`);
+  else if (tipoAhora === 'acerca') partes.push(`Se acerca una tormenta fuerte a ${cur.nombre}: llegaría en ${AN.mov.eta < 60 ? 'menos de una hora' : 'una hora y pico'}.`);
+  else if (tipoAhora === 'cerca') partes.push(`Hay una tormenta muy fuerte a ${Math.round(AN.ya.cerca.d)} km al ${rumbo(AN.ya.cerca.e, AN.ya.cerca.n)}.`);
+  if (mx >= 3 || gr >= 1) partes.push(`${partes.length ? 'Y el pronóstico dice que s' : 'Atención en ' + cur.nombre + ': s'}e pueden venir tormentas ${mx >= 4 ? 'muy fuertes' : 'fuertes'} ${cuando}.${gr ? ' Puede caer granizo ' + granizoNota(ven, true) + '.' : ''}`);
+  if (oAl) { const o = MA.fuerte; partes.push(`En el ${o.nom.replace(/^Aeropuerto/, 'aeropuerto')} (a ${Math.round(o.d)} km) midieron ${Number.isFinite(o.g) && o.g >= 70 ? 'ráfagas de ' + f0(o.g) + ' km/h' : o.tt} ${haceTxt(o.edad)}.`); }
+  if (vAl && eAl && !(W.d0 >= 3 || W.dT3 >= 3)) partes.push(`${Math.round(E80.e80 * 100)} de cada 100 versiones del pronóstico dan ráfagas de más de 80 km/h ${momento(E80.t)}: pueden caer árboles y cables.`);
+  else if (vAl) partes.push(W.d0 >= 3 ? `Viento fuerte: ráfagas de hasta ${f0(W.g0.gust)} km/h ${momento(W.g0.t)}. Pueden caer árboles y cables.` : `Si pasa una tormenta fuerte, el viento puede llegar a unos ${f0(W.gT.gT)} km/h y tirar árboles y cables.`);
+  if (dmhAl) partes.push(`La DMH tiene un aviso que incluye ${AN.dep}.`);
+  const txt = partes.join(' ');
+  $('#alertaTxt').textContent = txt;
+  const clave = `${cur.nombre}|${mx}|${gr}|${cuando}|${tipoAhora}|${dmhAl ? AHORA.dmh.fecha + AHORA.dmh.hora : ''}|${vAl ? 'v' + W.d0 + W.dT3 + (eAl ? 'e' : '') : ''}|${oAl ? 'o' + MA.fuerte.m.icaoId + MA.fuerte.m.obsTime : ''}`;
+  if (clave === ultimaAlerta) return;
+  if (nat) { nat.postMessage({ type: 'notify', body: txt.slice(0, 300) }); ultimaAlerta = clave; store.set('al', clave); return; }
+  if (!desk || !desk.notification) return;
+  if (await desk.permissions.state('notifications').catch(() => '') !== 'granted') return;
+  desk.notification.show({ body: txt.slice(0, 300) }).then(() => { ultimaAlerta = clave; store.set('al', clave); }).catch(() => {});
+}
+
+function programar(){
+  clearInterval(timer);
+  timer = setInterval(tick, cada * 36e5);
+  const t = new Date(Date.now() + cada * 36e5);
+  $('#prox').textContent = 'Próxima revisión: ' + t.toLocaleTimeString('es-PY', { hour: '2-digit', minute: '2-digit' });
+}
+async function tick(){
+  if (!cur) return;
+  const vivoOk = nat || (desk && await desk.permissions.state('full-access').catch(() => '') === 'granted');
+  if (vivoOk) vivo(cur.nombre, cur.lat, cur.lon); else render();
+  programar();
+}
+
+const svg = $('#graf');
+function dibujar(){
+  if (!filas.length) return;
+  const W = svg.clientWidth, H = svg.clientHeight, L = 44, R = 8, T = 10, B = 26;
+  const vals = filas.flatMap(r => r.cm).filter(Number.isFinite);
+  const ymax = Math.max(3000, ...vals) * 1.08, n = filas.length;
+  const x = i => L + (W - L - R) * i / Math.max(1, n - 1), y = c => T + (H - T - B) * (1 - c / ymax);
+  let s = '';
+  [0,1000,2500].concat(ymax > 4200 ? [4000] : []).forEach(c => { s += `<line x1="${L}" x2="${W-R}" y1="${y(c)}" y2="${y(c)}" stroke="var(--line)" ${c ? 'stroke-dasharray="4 4"' : ''}/><text x="${L-6}" y="${y(c)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${c}</text>`; });
+  const paso = W < 520 ? 12 : 6;
+  filas.forEach((r,i) => { const hh = +r.t.slice(11,13); if (hh % paso === 0) s += `<text x="${x(i)}" y="${H-8}" text-anchor="middle" font-size="12" fill="var(--mute)">${hh === 0 ? esc(etq(r.t).split(' ')[0]) : hh + ' h'}</text>`; });
+  const ini = filas.findIndex(r => r.t >= ahora());
+  if (ini >= 0) s += `<line x1="${x(ini)}" x2="${x(ini)}" y1="${T}" y2="${H-B}" stroke="var(--ink)" stroke-width="1"/><text x="${x(ini)+4}" y="${T+12}" font-size="12" fill="var(--ink)">ahora</text>`;
+  MOD.forEach((m,k) => {
+    const pts = filas.map((r,i) => Number.isFinite(r.cm[k]) ? `${x(i).toFixed(1)},${y(r.cm[k]).toFixed(1)}` : null).filter(Boolean).join(' ');
+    if (pts) s += `<polyline points="${pts}" fill="none" stroke="var(${m[3]})" stroke-width="2.2" stroke-linejoin="round"/>`;
+  });
+  svg.innerHTML = s;
+}
+const ro = new ResizeObserver(dibujar); ro.observe(svg);
+
+function poner(c){ cur = c; render(); }
+function elegir(){
+  const val = $('#ciudad').value; store.set('c', val);
+  $('#coords').style.display = (val === 'otra' && enVivo()) ? 'flex' : 'none';
+  if (val === 'otra') return;
+  const c = SNAP && SNAP.ciudades.find(x => x.nombre === val);
+  if (enVivo() && c) vivo(c.nombre, c.lat, c.lon); else if (c) poner(c);
+}
+
+async function getJSON(u){
+  if (nat) return JSON.parse(await natFetch(u));
+  const r = await desk.childProcess.exec(`curl -s --max-time 30 -A 'ElTotymetro/1.0' '${u}'`, { timeout: 40000 });
+  if (r.code !== 0) throw new Error('curl ' + r.code);
+  return JSON.parse(r.stdout);
+}
+const curl = (params, ruta) => getJSON((ruta || 'https://api.open-meteo.com/v1/forecast') + '?' + new URLSearchParams(params).toString());
+function resumenEns(he, tiempos){
+  const miem = Object.keys(he).filter(k => k.startsWith('wind_gusts_10m')).map(k => he[k]), pos = new Map(he.time.map((t, i) => [t, i]));
+  const out = { ens_p60: [], ens_p80: [], ens_p100: [], ens_n: [] };
+  tiempos.forEach(t => {
+    const i = pos.get(t), vals = i == null ? [] : miem.map(m => m[i]).filter(x => x != null), n = vals.length;
+    out.ens_n.push(n); [60, 80, 100].forEach(u => out['ens_p' + u].push(n ? vals.filter(x => x >= u).length / n : null));
+  });
+  return out;
+}
+async function vivo(nombre, lat, lon){
+  $('#estado').textContent = 'Consultando Open-Meteo…';
+  try {
+    const base = { latitude: lat, longitude: lon, timezone: 'America/Asuncion', forecast_hours: 48 };
+    const [a, b, c, e] = await Promise.all([curl({ ...base, hourly: PRINCIPAL }), curl({ ...base, hourly: 'precipitation,cape,wind_gusts_10m', models: MOD.concat(EXT).map(m => m[0]).join(',') }),
+      curl({ latitude: lat, longitude: lon, timezone: 'America/Asuncion', hourly: 'precipitation', past_hours: 24, forecast_hours: 1 }).catch(() => null),
+      curl({ ...base, hourly: 'wind_gusts_10m', models: 'ecmwf_ifs025,gfs025' }, 'https://ensemble-api.open-meteo.com/v1/ensemble').catch(() => null)]);
+    const h = a.hourly; for (const k in b.hourly) if (k !== 'time') h[k] = b.hourly[k];
+    if (e && e.hourly) Object.assign(h, resumenEns(e.hourly, h.time));
+    observar();
+    const lluvia24 = c && c.hourly ? c.hourly.precipitation.slice(0, -1).reduce((s, x) => s + (x || 0), 0) : NaN;
+    $('#estado').textContent = 'En vivo · actualizado ' + new Date().toLocaleTimeString('es-PY', { hour: '2-digit', minute: '2-digit' });
+    $('#estado').classList.remove('viejo');
+    $('#vivo').textContent = 'Actualizar ahora';
+    datosDe = new Date().toISOString(); poner({ nombre, lat, lon, lluvia24, hourly: h });
+  } catch (e) {
+    $('#estado').textContent = 'No se pudo consultar en vivo (' + e.message + '). Muestro los datos guardados.';
+    const c = SNAP && SNAP.ciudades.find(x => x.nombre === nombre); if (c) poner(c);
+  }
+}
+
+$('#ciudad').addEventListener('change', elegir);
+$('#chips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; horas = +b.dataset.h; store.set('h', horas); render(); });
+$('#vivo').addEventListener('click', async () => {
+  if (!cur || !enVivo()) return;
+  if (desk) await desk.permissions.request(['full-access', 'notifications']).catch(() => {});
+  vivo(cur.nombre, cur.lat, cur.lon); programar();
+  if (nat) ahoraMismo();
+});
+$('#cada').value = String(cada);
+$('#cada').addEventListener('change', () => { cada = +$('#cada').value; store.set('cada', cada); programar(); });
+programar();
+$('#ir').addEventListener('click', () => {
+  const la = parseFloat(String($('#lat').value).replace(',', '.')), lo = parseFloat(String($('#lon').value).replace(',', '.'));
+  if (!(la >= -27.7 && la <= -19.2 && lo >= -62.7 && lo <= -54.2)) { $('#estado').textContent = 'Esa ubicación está fuera de Paraguay.'; return; }
+  vivo(`Ubicación ${la.toFixed(2)}, ${lo.toFixed(2)}`, la, lo);
+});
+
+$('#preg').addEventListener('click', async () => {
+  const q = $('#q').value.trim(); if (!q || !sample || !cur) return;
+  const ini = Math.max(0, filas.findIndex(r => r.t >= ahora()));
+  const tabla = filas.slice(ini).map(r => [r.t.slice(5,13), NIV[r.lv], ['no','posible','probable'][r.gr], r.cm.map(f0).join('/'), f1(r.li), f0(r.cin), f0(r.sh), f0(r.pp), r.pm.map(f1).join('/'), f0(r.gust), (Number.isFinite(r.d10) ? ABR[dirI(r.d10)] : '') + ' ' + f0(r.w10), r.lv >= 2 ? f0(r.gT) : '-', DANO[r.dnT], pct(r.e60) + '/' + pct(r.e80), f0(r.fzl)].join(';')).join('\n');
+  const prompt = `Sos un meteorólogo que responde (también sobre viento, árboles caídos y cortes de luz) en español de Paraguay (voseo), claro y breve (máximo 150 palabras). Respondé SOLO con estos datos de pronóstico de Open-Meteo para ${cur.nombre}, Paraguay. Hora actual: ${ahora()} (hora de Paraguay). Decí la incertidumbre cuando los modelos no coinciden, no inventes datos y recomendá revisar las alertas de la DMH si el riesgo es alto. Cada vez que menciones granizo, aclarás entre paréntesis que posible no es seguro y si sería chico o se derretiría antes de llegar (isoterma de 0 °C mayor a 4500 m = casi siempre se derrite o es chico).\nColumnas: hora(MM-DDTHH);riesgo calculado;granizo;CAPE ECMWF/GFS/ICON J/kg;lifted index;CIN J/kg;cizalladura 850-500 hPa m/s;prob lluvia %;lluvia mm ECMWF/GFS/ICON;ráfagas modelo km/h;viento medio (de dónde viene) km/h;ráfaga estimada si pasa una tormenta fuerte km/h;daño posible por viento (escala: ráfaga 40 ramas chicas, 60 ramas grandes y cables, 80 árboles y cortes de luz, 100 columnas y techos; con la tierra empapada se corre 10 km/h);chance de ráfaga ≥60/≥80 km/h según 82 versiones del ensemble;isoterma 0 °C m\nMediciones en aeropuertos: ${(estaciones().map(o => `${o.nom} a ${Math.round(o.d)} km ${haceTxt(o.edad)}: viento ${o.dir} ${f0(o.v)} km/h, ráfagas ${f0(o.g)} km/h${o.tt ? ', ' + o.tt : ''}`).join('; ')) || 'sin datos'}.\nLluvia de las últimas 24 h: ${f0(cur.lluvia24)} mm.\n${tabla}\n\nPregunta: ${q}`;
+  $('#resp').textContent = 'Pensando…'; $('#preg').disabled = true;
+  try { const r = await sample(prompt, { onText: ({ text }) => { $('#resp').textContent = text; } }); $('#resp').textContent = r.text; }
+  catch (e) { $('#resp').textContent = e.code === 'rate_limited' ? 'Demasiadas preguntas seguidas. Probá en un minuto.' : 'No se pudo responder (' + (e.message || e.code) + ').'; if (e.code === 'not_granted') $('#pregunta').classList.add('oculto'); }
+  finally { $('#preg').disabled = false; }
+});
+
+/* ---------- Flyers 1:1 para compartir ---------- */
+const FC = { bg: '#14102a', card: '#1f1940', ink: '#ffffff', mute: '#b9b2d6', hdr: '#4126b8', l: ['#8f8aa3', '#3aa860', '#e8b400', '#f0651c', '#d61f69'] };
+const FF = 'Archivo, "Helvetica Neue", Arial, sans-serif';
+const font = (g, w, px) => { g.font = `${w} ${px}px ${FF}`; };
+function wrapT(g, txt, x, y, maxW, lh, maxL){
+  const pal = String(txt).split(/\s+/); let lin = '', n = 0;
+  for (let k = 0; k < pal.length; k++) {
+    const prueba = lin ? lin + ' ' + pal[k] : pal[k];
+    if (g.measureText(prueba).width > maxW && lin) {
+      if (++n >= maxL) { let l = lin; while (g.measureText(l + '…').width > maxW && l.length) l = l.slice(0, -1); g.fillText(l + '…', x, y); return y + lh; }
+      g.fillText(lin, x, y); y += lh; lin = pal[k];
+    } else lin = prueba;
+  }
+  if (lin) { g.fillText(lin, x, y); y += lh; }
+  return y;
+}
+function cuandoDatos(){
+  const d = datosDe ? new Date(datosDe.length <= 16 ? datosDe + ':00-03:00' : datosDe) : new Date();
+  return d.toLocaleString('es-PY', { timeZone: 'America/Asuncion', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).replace(/\./g, '');
+}
+function marco(g, n, titulo){
+  const S = 1080;
+  g.fillStyle = FC.bg; g.fillRect(0, 0, S, S);
+  g.fillStyle = FC.hdr; g.fillRect(0, 0, S, 168);
+  g.drawImage(iconoCanvas(), 56, 32, 104, 104);
+  g.fillStyle = '#fff'; font(g, 800, 52); g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  g.fillText('El Totymetro', 184, 88);
+  g.fillStyle = '#ffffffcc'; font(g, 500, 30); g.fillText(`${cur.nombre} · ${cuandoDatos()}`, 184, 130);
+  font(g, 700, 28); g.textAlign = 'right'; g.fillText(`${n}/4`, S - 56, 88); g.textAlign = 'left';
+  g.fillStyle = FC.mute; font(g, 700, 30); g.fillText(titulo.toUpperCase(), 56, 238);
+  g.fillStyle = FC.mute; font(g, 400, 22);
+  g.fillText('Guía orientativa con ECMWF, GFS e ICON (Open-Meteo). Ante alertas, manda la DMH.', 56, S - 40);
+}
+function fila(g, y, etiqueta, valor, col){
+  g.fillStyle = FC.mute; font(g, 700, 22); g.fillText(etiqueta.toUpperCase(), 84, y + 16);
+  g.fillStyle = FC.ink; font(g, 500, 30); const fin = wrapT(g, valor, 84, y + 52, 940, 38, 2);
+  g.fillStyle = col || FC.hdr; g.fillRect(56, y - 6, 8, fin - y - 16); return fin;
+}
+function flyerResumen(g){
+  const { ven } = ULT, mx = Math.max(0, ...ven.map(r => r.lv)), grx = Math.max(0, ...ven.map(r => r.gr)), W = resumenViento(ven);
+  const lluv = ven.reduce((a, r) => r.pmax > a.pmax ? r : a, ven[0]);
+  marco(g, 1, `Riesgo de tormenta · próximas ${horas} h`);
+  g.fillStyle = FC.l[mx]; font(g, 800, 130); g.fillText(NIV[mx], 50, 380);
+  g.fillStyle = FC.ink; font(g, 500, 32); let y = wrapT(g, capi(LVTXT[mx]), 56, 440, 968, 42, 3) + 10;
+  y = Math.max(y, 556);
+  const filas_ = [
+    ['Lo peor', mx >= 2 ? capi(rangoTxt(ven, r => r.lv === mx)) : 'Sin tormentas fuertes a la vista', FC.l[mx]],
+    ['Granizo', grx ? `${grx === 2 ? 'Probable' : 'Posible'} ${cuandoLlano(ven, r => r.gr >= 1)} ${granizoNota(ven, true)}` : 'Poco probable', grx ? FC.l[4] : FC.l[0]],
+    ['Lluvia más fuerte', lluv && lluv.pmax >= 1 ? `${f1(lluv.pmax)} mm en una hora, ${momento(lluv.t)}` : 'Poca o nada de lluvia', lluv && lluv.pmax >= 10 ? FC.l[3] : FC.l[1]],
+    ['Viento', W.g0 ? `Ráfagas hasta ${f0(W.g0.gust)} km/h` + (W.gT && W.dT > W.d0 ? ` · con tormenta ~${f0(W.gT.gT)} km/h (${DANO[W.dT].toLowerCase()})` : '') : 'Sin datos', FC.l[W.dT]]
+  ];
+  filas_.forEach(([a, b, c]) => { y = fila(g, y, a, b, c) + 12; });
+}
+function flyerHoras(g){
+  const rows = filas.slice(ULT.ini, ULT.ini + 24);
+  marco(g, 2, `Hora por hora · próximas ${rows.length} h`);
+  const x0 = 96, x1 = 1024, yT = 300, yB = 760, n = Math.max(1, rows.length), bw = (x1 - x0) / n;
+  g.strokeStyle = '#ffffff22'; g.lineWidth = 2; [0, 50, 100].forEach(p => { const yy = yB - (yB - yT) * p / 100; g.beginPath(); g.moveTo(x0, yy); g.lineTo(x1, yy); g.stroke(); });
+  g.fillStyle = FC.mute; font(g, 500, 22); g.textAlign = 'right'; [0, 50, 100].forEach(p => g.fillText(p + '%', x0 - 12, yB - (yB - yT) * p / 100 + 8)); g.textAlign = 'center';
+  rows.forEach((r, k) => {
+    const hgt = Math.max(8, (yB - yT) * (Number.isFinite(r.pp) ? r.pp : 0) / 100), x = x0 + k * bw;
+    g.fillStyle = FC.l[r.lv]; g.beginPath(); g.roundRect(x + 3, yB - hgt, bw - 6, hgt, [6, 6, 0, 0]); g.fill();
+    if (r.gr) { g.fillStyle = FC.l[4]; font(g, 800, 26); g.fillText('▲', x + bw / 2, yB - hgt - 10); }
+    const hh = +r.t.slice(11, 13);
+    if (hh % 3 === 0) { g.fillStyle = FC.mute; font(g, hh === 0 ? 700 : 500, 24); g.fillText(hh === 0 ? etq(r.t).split(' ')[0] : hh + ' h', x + bw / 2, yB + 38); }
+  });
+  g.textAlign = 'left';
+  let x = 56; const yl = 860; font(g, 600, 26);
+  NIV.forEach((t, k) => { g.fillStyle = FC.l[k]; g.beginPath(); g.arc(x + 12, yl - 9, 12, 0, 7); g.fill(); g.fillStyle = FC.ink; g.fillText(t, x + 32, yl); x += g.measureText(t).width + 64; });
+  g.fillStyle = FC.l[4]; g.fillText('▲', x, yl); g.fillStyle = FC.ink; g.fillText('granizo posible, no seguro', x + 30, yl);
+  const mx = Math.max(0, ...rows.map(r => r.lv));
+  g.fillStyle = FC.mute; font(g, 500, 28);
+  wrapT(g, `Altura de la barra = chance de lluvia; color = riesgo de tormenta.${mx >= 2 ? ' Lo peor: ' + rangoTxt(rows, r => r.lv === mx) + '.' : ' Sin tormentas fuertes a la vista.'}`, 56, 930, 968, 38, 2);
+}
+function flyerViento(g){
+  const W = resumenViento(ULT.ven), conTor = W.gT && W.dT > W.d0;
+  marco(g, 3, `Viento · próximas ${horas} h`);
+  // Titular en una sola línea: achica la letra si no entra.
+  let px = 104; font(g, 800, px); while (g.measureText(DANO[W.dT]).width > 968 && px > 64) { px -= 4; font(g, 800, px); }
+  g.fillStyle = FC.l[W.dT]; g.fillText(DANO[W.dT], 52, 350);
+  let y = 412;
+  g.fillStyle = FC.ink; font(g, 500, 32);
+  y = wrapT(g, W.g0 ? `Previsto: ráfagas de hasta ${f0(W.g0.gust)} km/h, ${momento(W.g0.t)}.` : 'Sin datos de viento previsto.', 56, y, 968, 42, 2) + 4;
+  if (conTor) y = wrapT(g, `Si pasa una tormenta fuerte: unos ${f0(W.gT.gT)} km/h por unos minutos.`, 56, y, 968, 42, 2) + 4;
+  const E60 = ensMax(ULT.ven, 'e60'), E80 = ensMax(ULT.ven, 'e80');
+  if (E60) { g.fillStyle = FC.mute; font(g, 500, 28); y = wrapT(g, `Chance de ráfagas de más de 60 km/h: ${pct(E60.e60)} · de más de 80: ${pct(E80 ? E80.e80 : NaN)} (${E60.en} versiones del pronóstico).`, 56, y, 968, 38, 2) + 4; }
+  if (W.moj) { g.fillStyle = FC.l[2]; font(g, 600, 28); y = wrapT(g, 'La tierra está empapada: los árboles se caen con menos viento.', 56, y, 968, 38, 1) + 4; }
+  // Medido ahora en aeropuertos cercanos (METAR).
+  const L = estaciones().filter(o => o.d <= 200 && o.edad <= 180).slice(0, 2);
+  const bt = Math.max(y + 8, 600), bh = 62 + Math.max(1, L.length) * 40;
+  g.fillStyle = FC.card; g.beginPath(); g.roundRect(56, bt, 968, bh, 14); g.fill();
+  g.fillStyle = FC.mute; font(g, 700, 22); g.fillText('AHORA, MEDIDO EN AEROPUERTOS', 84, bt + 38);
+  if (!L.length) { g.fillStyle = FC.ink; font(g, 500, 28); g.fillText('Sin mediciones recientes cerca de esta ciudad.', 84, bt + 82); }
+  L.forEach((o, k) => {
+    const yy = bt + 82 + k * 40, lugar = o.nom.replace(/^Aeropuerto de /, '').replace(/ \(Silvio Pettirossi\)| \(Guaraní\)/, '');
+    g.fillStyle = FC.l[Math.max(1, o.sev)]; g.beginPath(); g.arc(94, yy - 9, 8, 0, 7); g.fill();
+    g.fillStyle = FC.ink; font(g, 700, 28); g.fillText(lugar, 114, yy);
+    const w1 = g.measureText(lugar).width;
+    font(g, 500, 28);
+    let resto = ` · viento ${o.dir} a ${f0(o.v)} km/h${Number.isFinite(o.g) ? ', ráfagas de ' + f0(o.g) : ''}${o.tt ? ' · ' + o.tt : ''} · ${haceTxt(o.edad)}`;
+    while (g.measureText(resto).width > 968 - 72 - w1 && resto.length > 10) resto = resto.slice(0, -2);
+    g.fillText(resto, 114 + w1, yy);
+  });
+  const R = ['< 40', '40–60', '60–80', '80–100', '100+'], bx = 56, bw2 = 968 / 5, by = 850;
+  DANO.forEach((d, k) => {
+    const x = bx + k * bw2;
+    g.fillStyle = FC.card; g.beginPath(); g.roundRect(x + 4, by, bw2 - 8, 150, 12); g.fill();
+    g.fillStyle = FC.l[k]; g.beginPath(); g.roundRect(x + 4, by, bw2 - 8, 12, [12, 12, 0, 0]); g.fill();
+    g.fillStyle = FC.ink; font(g, 700, 23); wrapT(g, d, x + 18, by + 44, bw2 - 30, 27, 3);
+    g.fillStyle = FC.mute; font(g, 500, 22); g.fillText(R[k] + ' km/h', x + 18, by + 136);
+    const marcas = [k === W.d0 ? 'Pronóstico' : '', conTor && k === W.dT ? 'Con tormenta' : ''].filter(Boolean);
+    marcas.forEach((m, j) => { g.fillStyle = FC.l[k]; font(g, 700, 22); g.fillText('▼ ' + m, x + 10, by - 12 - j * 26); });
+  });
+}
+function flyerHacer(g){
+  const mx = Math.max(0, ...ULT.ven.map(r => r.lv)), W = resumenViento(ULT.ven);
+  marco(g, 4, 'Qué hacer');
+  const items = [...document.querySelectorAll('#hacer li')].map(li => li.textContent).filter(t => !/DMH \(meteorologia/.test(t)).slice(0, 7);
+  let px = 34; const tope = W.dT >= 2 ? 840 : 980;
+  for (; px >= 26; px -= 2) { // achica la letra hasta que entre todo
+    font(g, 500, px); let y = 300;
+    items.forEach(t => { const L = Math.ceil(g.measureText(t).width / 880) ; y += L * (px + 10) + 22; });
+    if (y <= tope) break;
+  }
+  let y = 300;
+  items.forEach((t, k) => {
+    g.fillStyle = FC.l[Math.max(1, Math.max(mx, W.dT))]; g.beginPath(); g.arc(78, y - px * 0.35, 22, 0, 7); g.fill();
+    g.fillStyle = '#14102a'; font(g, 800, 26); g.textAlign = 'center'; g.fillText(String(k + 1), 78, y - px * 0.35 + 9); g.textAlign = 'left';
+    g.fillStyle = FC.ink; font(g, 500, px); y = wrapT(g, t, 124, y, 900, px + 10, 3) + 22;
+  });
+  if (W.dT >= 2) {
+    g.fillStyle = FC.l[4]; g.beginPath(); g.roundRect(56, 870, 968, 110, 16); g.fill();
+    g.fillStyle = '#fff'; font(g, 800, 36); g.fillText('¿Cable caído? No lo toques.', 88, 918);
+    font(g, 600, 30); g.fillText('ANDE: 160  ·  Emergencias: 911', 88, 960);
+  }
+}
+const FLY = [['resumen', 'Resumen', flyerResumen], ['hora-por-hora', 'Hora por hora', flyerHoras], ['viento', 'Viento', flyerViento], ['que-hacer', 'Qué hacer', flyerHacer]];
+let FLYS = [];
+async function armarFlyers(){
+  if (!cur || !ULT || !ULT.ven.length) return [];
+  try { await Promise.all([document.fonts.load(`800 60px ${FF}`), document.fonts.load(`500 30px ${FF}`), document.fonts.load(`700 30px ${FF}`)]); } catch (e) {}
+  const base = 'totymetro-' + sinTilde(cur.nombre).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + ahora().slice(0, 13).replace(/[^0-9]/g, '');
+  return FLY.map(([id, nom, fn], k) => {
+    const c = document.createElement('canvas'); c.width = c.height = 1080;
+    fn(c.getContext('2d'));
+    return { name: `${base}-${k + 1}-${id}`, nom, url: c.toDataURL('image/png') };
+  });
+}
+$('#flyers').addEventListener('click', async () => {
+  const dlg = $('#dlgF'); $('#fEstado').textContent = 'Armando…'; $('#fgrid').innerHTML = '';
+  if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
+  FLYS = await armarFlyers();
+  if (!FLYS.length) { $('#fEstado').textContent = 'No hay datos para las próximas horas: actualizá primero.'; return; }
+  $('#fgrid').innerHTML = FLYS.map((f, k) => `<figure><img src="${f.url}" alt="Flyer ${esc(f.nom)} de El Totymetro para ${esc(cur.nombre)}"><figcaption><span>${esc(f.nom)}</span>${nat || dl ? `<button type="button" class="fbtn" data-k="${k}">Guardar</button>` : `<a href="${f.url}" download="${esc(f.name)}.png">Guardar</a>`}</figcaption></figure>`).join('');
+  $('#fEstado').textContent = nat || dl ? '' : 'Si «Guardar» no descarga, mantené apretada la imagen (o clic derecho) y elegí guardar.';
+});
+$('#fCerrar').addEventListener('click', () => $('#dlgF').close());
+async function guardarNat(lista){
+  $('#fEstado').textContent = 'Guardando…';
+  const id = ++pid;
+  const r = new Promise((res, rej) => { pend[id] = [res, rej]; setTimeout(() => { if (pend[id]) { delete pend[id]; rej(new Error('tiempo agotado')); } }, 30000); });
+  nat.postMessage({ type: 'save', id, files: lista.map(f => ({ name: f.name, b64: f.url.split(',')[1] })) });
+  try { await r; $('#fEstado').textContent = `Listo: ${lista.length === 1 ? 'está' : 'están'} en Descargas › El Totymetro.`; } catch (e) { $('#fEstado').textContent = 'No se pudieron guardar (' + e.message + ').'; }
+}
+const aBytes = url => { const b = atob(url.split(',')[1]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+async function guardarDl(lista){
+  let ok = 0;
+  for (const f of lista) {
+    try { await dl.save({ filename: f.name + '.png', data: aBytes(f.url) }); ok++; }
+    catch (e) {
+      if (e.code === 'declined') continue;
+      $('#fEstado').textContent = e.code === 'rate_limited' ? 'Esperá un momento y probá de nuevo.' : 'No se pudo guardar acá: mantené apretada la imagen (o clic derecho) y elegí guardar.';
+      return;
+    }
+  }
+  $('#fEstado').textContent = ok ? `Listo: ${ok === 1 ? 'se guardó 1 flyer' : 'se guardaron ' + ok + ' flyers'}.` : 'No se guardó nada.';
+}
+$('#fgrid').addEventListener('click', e => {
+  const b = e.target.closest('button.fbtn'); if (!b) return;
+  const f = FLYS[+b.dataset.k]; if (!f) return;
+  if (nat) guardarNat([f]); else if (dl) guardarDl([f]);
+});
+$('#fGuardar').addEventListener('click', async () => {
+  if (!FLYS.length) return;
+  if (nat) return guardarNat(FLYS);
+  if (dl) return guardarDl(FLYS);
+  for (const a of document.querySelectorAll('#fgrid a[download]')) { a.click(); await new Promise(r => setTimeout(r, 400)); }
+});
+
+function icono(){ return iconoCanvas().toDataURL('image/png'); }
+function iconoCanvas(){
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  const bg = g.createLinearGradient(0,0,0,256); bg.addColorStop(0,'#5b3fd6'); bg.addColorStop(1,'#2a1a7a'); g.fillStyle = bg; g.beginPath(); g.roundRect(0,0,256,256,56); g.fill();
+  g.fillStyle = '#f1eeff'; [[96,112,44],[140,96,52],[180,120,38],[120,132,40],[160,136,36]].forEach(([x,y,r]) => { g.beginPath(); g.arc(x,y,r,0,7); g.fill(); });
+  g.fillStyle = '#ffd21a'; g.beginPath(); g.moveTo(138,150); g.lineTo(104,206); g.lineTo(130,206); g.lineTo(116,240); g.lineTo(164,182); g.lineTo(138,182); g.lineTo(154,150); g.closePath(); g.fill();
+  return c;
+}
+
+function nativo(){
+  $('#vivo').classList.remove('oculto'); $('#vivo').textContent = 'Actualizar ahora';
+  const o = document.createElement('option'); o.value = 'otra'; o.textContent = 'Otra ubicación (lat/lon)…'; $('#ciudad').appendChild(o);
+  if (cur) vivo(cur.nombre, cur.lat, cur.lon);
+  ahoraMismo(); clearInterval(ahoraTimer); ahoraTimer = setInterval(() => { ahoraMismo(); observar(); }, 6e5);
+}
+async function capacidades(){
+  if (nat) { nativo(); return; }
+  if (!window.claude || !window.claude.use) return;
+  window.claude.use('downloads').then(x => { dl = x; }).catch(() => {});
+  window.claude.use('sample').then(s => { sample = s; $('#pregunta').classList.toggle('oculto', !s); }).catch(() => $('#pregunta').classList.add('oculto'));
+  try {
+    const d = await window.claude.use('desktop');
+    if (d && d.childProcess) {
+      desk = d; d.app.dock.setIcon(icono()).catch(() => {});
+      $('#vivo').classList.remove('oculto');
+      const o = document.createElement('option'); o.value = 'otra'; o.textContent = 'Otra ubicación (lat/lon)…'; $('#ciudad').appendChild(o);
+      const st = await d.permissions.state('full-access').catch(() => 'prompt');
+      if (st === 'granted' && cur) vivo(cur.nombre, cur.lat, cur.lon);
+      else { $('#vivo').textContent = 'Activar datos en vivo y avisos'; $('#estado').textContent += ' · activá los datos en vivo una vez y después se actualiza solo'; }
+    } else if (d && d.install) {
+      const st = await d.install.state();
+      if (st === 'available' || (st === 'installed' && d.install.open)) {
+        const b = $('#instalar'); b.textContent = st === 'installed' ? 'Abrir la app (datos en vivo)' : 'Instalar como app (datos en vivo)'; b.classList.remove('oculto');
+        b.onclick = () => (st === 'installed' ? d.install.open() : d.install.request()).catch(() => {});
+      }
+    }
+  } catch (e) {}
+}
+
+$('#pregunta').classList.add('oculto');
+fetch('data.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
+  SNAP = d; datosDe = d.generado; OBS = { lista: d.metar || [], t: null };
+  $('#ciudad').innerHTML = d.ciudades.map(c => `<option>${esc(c.nombre)}</option>`).join('');
+  const prev = store.get('c'); if (prev && d.ciudades.some(c => c.nombre === prev)) $('#ciudad').value = prev;
+  const edad = (Date.parse(ahora()) - Date.parse(d.generado.slice(0,13) + ':00')) / 36e5;
+  $('#estado').textContent = `Datos guardados de ${etq(d.generado).split(' ')[0]} ${d.generado.slice(11,16)}` + (edad > 6 ? ' · desactualizados' : '');
+  $('#estado').classList.toggle('viejo', edad > 6);
+  $('#pie').textContent = `Datos: Open-Meteo (best match, ECMWF IFS 0,25°, GFS, ICON, UKMO, Météo-France, GEM, CMA, JMA, ECMWF AIFS y los ensembles ECMWF y GEFS) y aeropuertos METAR (aviationweather.gov). Foto compilada el ${d.generado.replace('T',' ')} hora de Paraguay.`;
+  poner(d.ciudades.find(c => c.nombre === $('#ciudad').value) || d.ciudades[0]);
+  capacidades();
+}).catch(e => { $('#estado').textContent = 'No se pudieron cargar los datos (' + e.message + ').'; capacidades(); });
+}
+</script>
+</body>
+</html>

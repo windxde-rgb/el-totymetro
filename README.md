@@ -31,7 +31,7 @@ Bajá el zip de tu sistema desde la página de **Releases** (o del lugar donde t
 - **Hora por hora**: riesgo de tormenta y granizo (siempre aclarando que posible no es seguro).
 - **Viento**: ráfagas previstas, lo que puede traer una tormenta, escala de daños (ramas, árboles y cables, columnas), mediciones de aeropuertos y chance según 82 versiones del pronóstico.
 - **Alertas**: revisa cada 1, 3 o 6 horas mientras está abierta y avisa con una notificación.
-- **Flyers**: cuatro imágenes cuadradas listas para WhatsApp o Instagram. Se guardan en `Descargas/El Totymetro`.
+- **Flyers**: imágenes cuadradas listas para WhatsApp o Instagram, con la imagen del satélite, el resumen, la franja hora por hora, el viento y qué hacer. Se guardan en `Descargas/El Totymetro`.
 
 La app necesita internet. Solo se conecta a estas fuentes públicas: `api.open-meteo.com`, `ensemble-api.open-meteo.com`, `cdn.star.nesdis.noaa.gov`, `aviationweather.gov` y `www.meteorologia.gov.py`. No junta datos de quien la usa.
 

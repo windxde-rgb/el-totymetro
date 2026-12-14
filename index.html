@@ -79,7 +79,7 @@ dl.glos{display:grid;grid-template-columns:minmax(0,12em) minmax(0,1fr);gap:8px 
 dialog#dlgF{border:0;border-radius:16px;padding:0;max-width:min(980px,94vw);width:100%;background:var(--card);color:var(--ink)}
 dialog#dlgF::backdrop{background:#0009}
 .dlgw{padding:clamp(16px,3vw,28px)}.dlgw h2{margin-bottom:4px}
-.fgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:16px 0}
 .fgrid figure{margin:0}.fgrid img{width:100%;aspect-ratio:1;border-radius:10px;display:block;border:1px solid var(--line)}
 .fgrid figcaption{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;margin-top:6px}
 .fgrid .fbtn{background:none;border:0;padding:0 4px;color:var(--storm);font-weight:600}
@@ -123,9 +123,9 @@ dialog#dlgF::backdrop{background:#0009}
 
 <dialog id="dlgF" aria-labelledby="dlgFt"><div class="dlgw">
   <h2 id="dlgFt">Flyers para compartir</h2>
-  <p class="nota" style="margin:0">Cuatro imágenes cuadradas (1080 × 1080) con lo importante, listas para WhatsApp o Instagram. Se arman con los datos que estás viendo ahora.</p>
+  <p class="nota" style="margin:0">Imágenes cuadradas (1080 × 1080) con lo importante, listas para WhatsApp o Instagram. Se arman con los datos que estás viendo ahora.</p>
   <div class="fgrid" id="fgrid"></div>
-  <div class="dlgb"><button id="fGuardar" class="pri" style="background:var(--storm);color:#fff">Guardar las 4</button><button id="fCerrar">Cerrar</button><span class="nota" id="fEstado" aria-live="polite"></span></div>
+  <div class="dlgb"><button id="fGuardar" class="pri" style="background:var(--storm);color:#fff">Guardar todas</button><button id="fCerrar">Cerrar</button><span class="nota" id="fEstado" aria-live="polite"></span></div>
 </div></dialog>
 <main>
 <div class="alerta oculto" id="alerta" role="alert"><div class="wrap"><span id="alertaTxt"></span><small>Revisá también las alertas de la DMH.</small></div></div>
@@ -252,6 +252,13 @@ const ahora = () => {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Asuncion',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value]));
   return `${p.year}-${p.month}-${p.day}T${p.hour}:00`;
 };
+// Hora exacta (con minutos), en Asunción. Cada dato horario de Open-Meteo describe la hora que termina en su marca:
+// el de las 13:00 es lo que pasa de 12 a 13. A las 13:20 ese ya pasó: la ventana empieza en el de las 14:00.
+const ahoraMin = () => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Asuncion',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+};
+let horaPintada = '';
 const etq = t => { const [y,m,d] = t.slice(0,10).split('-').map(Number); return `${DIAS[new Date(y,m-1,d).getDay()]} ${+t.slice(11,13)} h`; };
 const f0 = x => Number.isFinite(x) ? Math.round(x) : '–';
 const f1 = x => Number.isFinite(x) ? x.toFixed(1).replace('.',',') : '–';
@@ -422,18 +429,32 @@ function analizar(c){
   return { p, R, kmpp, ya, mov, ray, dep, enDmh, nivel };
 }
 
-function dibujarSat(){
-  const cv = $('#satc'), g = cv.getContext('2d'), A = AHORA;
-  g.fillStyle = '#0c0b12'; g.fillRect(0, 0, cv.width, cv.height);
-  if (!A.ir || !AN) return;
-  const r = Math.round(150 / AN.kmpp), [x, y] = AN.p, k = cv.width / (2 * r);
+// Dibuja la zona de 150 km alrededor de la ciudad en un cuadrado de lado S (pantalla o flyer).
+function pintarSat(g, ox, oy, S, rotulos){
+  const A = AHORA;
+  if (!A.ir || !AN) return false;
+  const r = Math.round(150 / AN.kmpp), [x, y] = AN.p, k = S / (2 * r), e = S / 640;
+  g.save(); g.beginPath(); g.rect(ox, oy, S, S); g.clip();
   g.imageSmoothingEnabled = true;
-  g.drawImage(A.ir.img, x - r, y - r, 2 * r, 2 * r, 0, 0, cv.width, cv.height);
-  const cx = cv.width / 2, cy = cv.height / 2;
-  g.strokeStyle = '#ffffffcc'; g.lineWidth = 2; g.setLineDash([6, 6]);
+  g.drawImage(A.ir.img, x - r, y - r, 2 * r, 2 * r, ox, oy, S, S);
+  const cx = ox + S / 2, cy = oy + S / 2;
+  g.strokeStyle = '#ffffffcc'; g.lineWidth = 2 * e; g.setLineDash([6 * e, 6 * e]);
   [25, 75].forEach(km => { g.beginPath(); g.arc(cx, cy, km / AN.kmpp * k, 0, 7); g.stroke(); });
-  g.setLineDash([]); g.strokeStyle = '#ff2bd6'; g.lineWidth = 4;
-  g.beginPath(); g.moveTo(cx - 16, cy); g.lineTo(cx + 16, cy); g.moveTo(cx, cy - 16); g.lineTo(cx, cy + 16); g.stroke();
+  g.setLineDash([]); g.strokeStyle = '#ff2bd6'; g.lineWidth = 4 * e;
+  g.beginPath(); g.moveTo(cx - 16 * e, cy); g.lineTo(cx + 16 * e, cy); g.moveTo(cx, cy - 16 * e); g.lineTo(cx, cy + 16 * e); g.stroke();
+  if (rotulos) {
+    g.font = `700 ${Math.round(22 * e)}px ${FF}`; g.textAlign = 'left';
+    const et = (t, tx, ty) => { g.lineWidth = 5 * e; g.strokeStyle = '#000b'; g.strokeText(t, tx, ty); g.fillStyle = '#fff'; g.fillText(t, tx, ty); };
+    et(cur.nombre, cx + 22 * e, cy - 12 * e);
+    [25, 75].forEach(km => et(km + ' km', cx + km / AN.kmpp * k * 0.72, cy + km / AN.kmpp * k * 0.72 + 8 * e));
+  }
+  g.restore();
+  return true;
+}
+function dibujarSat(){
+  const cv = $('#satc'), g = cv.getContext('2d');
+  g.fillStyle = '#0c0b12'; g.fillRect(0, 0, cv.width, cv.height);
+  pintarSat(g, 0, 0, cv.width, false);
 }
 
 function textoAhora(){
@@ -706,8 +727,8 @@ function dibujarViento(){
     if (hh % paso === 0) s += `<text x="${x(i)}" y="${H-6}" text-anchor="middle" font-size="12" fill="var(--mute)">${hh === 0 ? esc(etq(r.t).split(' ')[0]) : hh + ' h'}</text>`;
     if (hh % pf === 0 && Number.isFinite(r.d10)) s += `<g transform="translate(${x(i).toFixed(1)},${H-30}) rotate(${Math.round(r.d10)})"><path d="M0,-7 L0,7 M-3.5,2.5 L0,7 L3.5,2.5" fill="none" stroke="var(--mute)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>`;
   });
-  const ini = filas.findIndex(r => r.t >= ahora());
-  if (ini >= 0) s += `<line x1="${x(ini)}" x2="${x(ini)}" y1="${T}" y2="${H-B}" stroke="var(--ink)" stroke-width="1"/><text x="${x(ini)+4}" y="${T+12}" font-size="12" fill="var(--ink)">ahora</text>`;
+  const ini = filas.findIndex(r => r.t >= ahora()), xa = ini >= 0 ? x(Math.min(filas.length - 1, ini + (+ahoraMin().slice(14, 16)) / 60)).toFixed(1) : 0;
+  if (ini >= 0) s += `<line x1="${xa}" x2="${xa}" y1="${T}" y2="${H-B}" stroke="var(--ink)" stroke-width="1"/><text x="${+xa+4}" y="${T+12}" font-size="12" fill="var(--ink)">ahora</text>`;
   const linea = (k, col, w, extra) => { const pts = filas.map((r, i) => Number.isFinite(r[k]) ? `${x(i).toFixed(1)},${y(r[k]).toFixed(1)}` : null).filter(Boolean).join(' '); if (pts) s += `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round" ${extra || ''}/>`; };
   linea('w10', 'var(--mute)', 1.6);
   linea('gust', 'var(--storm)', 2.2);
@@ -721,8 +742,9 @@ new ResizeObserver(dibujarViento).observe(gv);
 
 function render(){
   if (!cur) return;
-  const h = cur.hourly, n = h.time.length, now = ahora();
-  let ini = h.time.findIndex(t => t >= now);
+  const h = cur.hourly, n = h.time.length, now = ahoraMin();
+  horaPintada = ahora();
+  let ini = h.time.findIndex(t => t > now);
   const viejo = ini < 0;
   if (viejo) ini = n;
   filas = []; for (let i = 0; i < n; i++) filas.push(hora(h,i));
@@ -841,8 +863,8 @@ function dibujar(){
   [0,1000,2500].concat(ymax > 4200 ? [4000] : []).forEach(c => { s += `<line x1="${L}" x2="${W-R}" y1="${y(c)}" y2="${y(c)}" stroke="var(--line)" ${c ? 'stroke-dasharray="4 4"' : ''}/><text x="${L-6}" y="${y(c)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${c}</text>`; });
   const paso = W < 520 ? 12 : 6;
   filas.forEach((r,i) => { const hh = +r.t.slice(11,13); if (hh % paso === 0) s += `<text x="${x(i)}" y="${H-8}" text-anchor="middle" font-size="12" fill="var(--mute)">${hh === 0 ? esc(etq(r.t).split(' ')[0]) : hh + ' h'}</text>`; });
-  const ini = filas.findIndex(r => r.t >= ahora());
-  if (ini >= 0) s += `<line x1="${x(ini)}" x2="${x(ini)}" y1="${T}" y2="${H-B}" stroke="var(--ink)" stroke-width="1"/><text x="${x(ini)+4}" y="${T+12}" font-size="12" fill="var(--ink)">ahora</text>`;
+  const ini = filas.findIndex(r => r.t >= ahora()), xa = ini >= 0 ? x(Math.min(filas.length - 1, ini + (+ahoraMin().slice(14, 16)) / 60)).toFixed(1) : 0;
+  if (ini >= 0) s += `<line x1="${xa}" x2="${xa}" y1="${T}" y2="${H-B}" stroke="var(--ink)" stroke-width="1"/><text x="${+xa+4}" y="${T+12}" font-size="12" fill="var(--ink)">ahora</text>`;
   MOD.forEach((m,k) => {
     const pts = filas.map((r,i) => Number.isFinite(r.cm[k]) ? `${x(i).toFixed(1)},${y(r.cm[k]).toFixed(1)}` : null).filter(Boolean).join(' ');
     if (pts) s += `<polyline points="${pts}" fill="none" stroke="var(${m[3]})" stroke-width="2.2" stroke-linejoin="round"/>`;
@@ -852,6 +874,11 @@ function dibujar(){
 const ro = new ResizeObserver(dibujar); ro.observe(svg);
 
 function poner(c){ cur = c; render(); }
+// Cuando cambia la hora, la ventana corre sola: se rearma con los datos que ya hay, sin pedir nada nuevo.
+function alDia(){ if (cur && horaPintada && ahora() !== horaPintada) render(); }
+setInterval(alDia, 6e4);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) alDia(); });
+window.addEventListener('focus', alDia);
 function elegir(){
   const val = $('#ciudad').value; store.set('c', val);
   $('#coords').style.display = (val === 'otra' && enVivo()) ? 'flex' : 'none';
@@ -916,7 +943,7 @@ $('#ir').addEventListener('click', () => {
 
 $('#preg').addEventListener('click', async () => {
   const q = $('#q').value.trim(); if (!q || !sample || !cur) return;
-  const ini = Math.max(0, filas.findIndex(r => r.t >= ahora()));
+  const ini = ULT ? ULT.ini : Math.max(0, filas.findIndex(r => r.t > ahoraMin()));
   const tabla = filas.slice(ini).map(r => [r.t.slice(5,13), NIV[r.lv], ['no','posible','probable'][r.gr], r.cm.map(f0).join('/'), f1(r.li), f0(r.cin), f0(r.sh), f0(r.pp), r.pm.map(f1).join('/'), f0(r.gust), (Number.isFinite(r.d10) ? ABR[dirI(r.d10)] : '') + ' ' + f0(r.w10), r.lv >= 2 ? f0(r.gT) : '-', DANO[r.dnT], pct(r.e60) + '/' + pct(r.e80), f0(r.fzl)].join(';')).join('\n');
   const prompt = `Sos un meteorólogo que responde (también sobre viento, árboles caídos y cortes de luz) en español de Paraguay (voseo), claro y breve (máximo 150 palabras). Respondé SOLO con estos datos de pronóstico de Open-Meteo para ${cur.nombre}, Paraguay. Hora actual: ${ahora()} (hora de Paraguay). Decí la incertidumbre cuando los modelos no coinciden, no inventes datos y recomendá revisar las alertas de la DMH si el riesgo es alto. Cada vez que menciones granizo, aclarás entre paréntesis que posible no es seguro y si sería chico o se derretiría antes de llegar (isoterma de 0 °C mayor a 4500 m = casi siempre se derrite o es chico).\nColumnas: hora(MM-DDTHH);riesgo calculado;granizo;CAPE ECMWF/GFS/ICON J/kg;lifted index;CIN J/kg;cizalladura 850-500 hPa m/s;prob lluvia %;lluvia mm ECMWF/GFS/ICON;ráfagas modelo km/h;viento medio (de dónde viene) km/h;ráfaga estimada si pasa una tormenta fuerte km/h;daño posible por viento (escala: ráfaga 40 ramas chicas, 60 ramas grandes y cables, 80 árboles y cortes de luz, 100 columnas y techos; con la tierra empapada se corre 10 km/h);chance de ráfaga ≥60/≥80 km/h según 82 versiones del ensemble;isoterma 0 °C m\nMediciones en aeropuertos: ${(estaciones().map(o => `${o.nom} a ${Math.round(o.d)} km ${haceTxt(o.edad)}: viento ${o.dir} ${f0(o.v)} km/h, ráfagas ${f0(o.g)} km/h${o.tt ? ', ' + o.tt : ''}`).join('; ')) || 'sin datos'}.\nLluvia de las últimas 24 h: ${f0(cur.lluvia24)} mm.\n${tabla}\n\nPregunta: ${q}`;
   $('#resp').textContent = 'Pensando…'; $('#preg').disabled = true;
@@ -945,7 +972,7 @@ function cuandoDatos(){
   const d = datosDe ? new Date(datosDe.length <= 16 ? datosDe + ':00-03:00' : datosDe) : new Date();
   return d.toLocaleString('es-PY', { timeZone: 'America/Asuncion', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).replace(/\./g, '');
 }
-function marco(g, n, titulo){
+let marco = function(g, n, titulo){
   const S = 1080;
   g.fillStyle = FC.bg; g.fillRect(0, 0, S, S);
   g.fillStyle = FC.hdr; g.fillRect(0, 0, S, 168);
@@ -953,11 +980,11 @@ function marco(g, n, titulo){
   g.fillStyle = '#fff'; font(g, 800, 52); g.textAlign = 'left'; g.textBaseline = 'alphabetic';
   g.fillText('El Totymetro', 184, 88);
   g.fillStyle = '#ffffffcc'; font(g, 500, 30); g.fillText(`${cur.nombre} · ${cuandoDatos()}`, 184, 130);
-  font(g, 700, 28); g.textAlign = 'right'; g.fillText(`${n}/4`, S - 56, 88); g.textAlign = 'left';
+  font(g, 700, 28); g.textAlign = 'right'; g.fillText(`${n}/${FLYT}`, S - 56, 88); g.textAlign = 'left';
   g.fillStyle = FC.mute; font(g, 700, 30); g.fillText(titulo.toUpperCase(), 56, 238);
   g.fillStyle = FC.mute; font(g, 400, 22);
   g.fillText('Guía orientativa con ECMWF, GFS e ICON (Open-Meteo). Ante alertas, manda la DMH.', 56, S - 40);
-}
+};
 function fila(g, y, etiqueta, valor, col){
   g.fillStyle = FC.mute; font(g, 700, 22); g.fillText(etiqueta.toUpperCase(), 84, y + 16);
   g.fillStyle = FC.ink; font(g, 500, 30); const fin = wrapT(g, valor, 84, y + 52, 940, 38, 2);
@@ -1061,15 +1088,46 @@ function flyerHacer(g){
     font(g, 600, 30); g.fillText('ANDE: 160  ·  Emergencias: 911', 88, 960);
   }
 }
-const FLY = [['resumen', 'Resumen', flyerResumen], ['hora-por-hora', 'Hora por hora', flyerHoras], ['viento', 'Viento', flyerViento], ['que-hacer', 'Qué hacer', flyerHacer]];
-let FLYS = [];
+function flyerSat(g){
+  marco(g, 1, 'Ahora mismo · satélite y rayos');
+  const S = 620, ox = 56, oy = 268;
+  g.fillStyle = '#0c0b12'; g.beginPath(); g.roundRect(ox, oy, S, S, 16); g.fill();
+  g.save(); g.beginPath(); g.roundRect(ox, oy, S, S, 16); g.clip(); pintarSat(g, ox, oy, S, true); g.restore();
+  const hora = AHORA.ir ? AHORA.ir.fecha.toLocaleTimeString('es-PY', { timeZone: 'America/Asuncion', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '';
+  g.fillStyle = '#000a'; g.beginPath(); g.roundRect(ox + 14, oy + S - 52, 292, 38, 19); g.fill();
+  g.fillStyle = '#fff'; font(g, 600, 22); g.fillText(`Satélite GOES-19 · ${hora} h`, ox + 30, oy + S - 25);
+  // Columna derecha: lo mismo que dice «Ahora mismo» en la app.
+  const nv = Math.min(4, Math.max(AN.nivel, AN.ya.max[0])), x = 708, w = 316;
+  const grande = ($('#ahoraTxt .grande') || {}).textContent || '';
+  g.fillStyle = FC.l[Math.max(1, nv)]; font(g, 800, 40); let y = wrapT(g, grande, x, 306, w, 46, 3) + 10;
+  const filasA = Object.fromEntries([...document.querySelectorAll('#ahoraTxt .fila')].map(f => [f.querySelector('b').textContent, f.querySelector('span').textContent]));
+  [['Rayos', 'Rayos'], ['Movimiento', 'Movimiento'], ['DMH', 'Aviso DMH']].forEach(([k, et]) => {
+    const lineas = Math.min(k === 'Rayos' ? 3 : 5, Math.floor((888 - (y + 42)) / 31) + 1);
+    if (!filasA[k] || lineas < 1) return;
+    g.fillStyle = FC.mute; font(g, 700, 20); g.fillText(et.toUpperCase(), x, y + 8);
+    g.fillStyle = FC.ink; font(g, 500, 24); y = wrapT(g, filasA[k], x, y + 42, w, 31, lineas) + 14;
+  });
+  // Cómo leer los colores.
+  const ley = [['#2fb24a', 'Tormenta'], ['#f2b705', 'Fuerte'], ['#e2231a', 'Muy fuerte']];
+  let lx = 56; const ly = 942; font(g, 600, 24);
+  g.fillStyle = FC.mute; g.fillText('Colores:', lx, ly); lx += g.measureText('Colores:').width + 18;
+  ley.forEach(([c, t], j) => { if (j === 1) { const gr = g.createLinearGradient(lx, 0, lx + 26, 0); gr.addColorStop(0, '#f2d405'); gr.addColorStop(1, '#f07a10'); g.fillStyle = gr; } else g.fillStyle = c; g.beginPath(); g.roundRect(lx, ly - 20, 26, 26, 6); g.fill(); g.fillStyle = FC.ink; g.fillText(t, lx + 36, ly); lx += g.measureText(t).width + 64; });
+  g.fillStyle = FC.mute; font(g, 500, 22); g.fillText('Gris y celeste: nubes sin tormenta. Líneas blancas: fronteras. Círculos a 25 y 75 km.', 56, 984);
+}
+const FLY = [['satelite', 'Satélite', flyerSat], ['resumen', 'Resumen', flyerResumen], ['hora-por-hora', 'Hora por hora', flyerHoras], ['viento', 'Viento', flyerViento], ['que-hacer', 'Qué hacer', flyerHacer]];
+let FLYS = [], FLYT = 4;
 async function armarFlyers(){
+  alDia();
   if (!cur || !ULT || !ULT.ven.length) return [];
   try { await Promise.all([document.fonts.load(`800 60px ${FF}`), document.fonts.load(`500 30px ${FF}`), document.fonts.load(`700 30px ${FF}`)]); } catch (e) {}
   const base = 'totymetro-' + sinTilde(cur.nombre).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + ahora().slice(0, 13).replace(/[^0-9]/g, '');
-  return FLY.map(([id, nom, fn], k) => {
+  // El flyer del satélite solo existe si la app pudo leer la imagen (app de Mac o Windows).
+  const lista = FLY.filter(([id]) => id !== 'satelite' || (AHORA.ir && AN));
+  FLYT = lista.length;
+  return lista.map(([id, nom, fn], k) => {
     const c = document.createElement('canvas'); c.width = c.height = 1080;
-    fn(c.getContext('2d'));
+    const g = c.getContext('2d'), n0 = marco; marco = (gg, n, t) => n0(gg, k + 1, t);
+    try { fn(g); } finally { marco = n0; }
     return { name: `${base}-${k + 1}-${id}`, nom, url: c.toDataURL('image/png') };
   });
 }

@@ -1,7 +1,7 @@
 {
   "name": "el-totymetro",
   "productName": "El Totymetro",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Tormentas, granizo y viento fuerte en Paraguay",
   "main": "main.js",
   "private": true,

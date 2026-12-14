@@ -239,11 +239,17 @@ const ABR = ['N','NE','E','SE','S','SO','O','NO'];
 const dirI = d => Math.round(((d % 360) + 360) % 360 / 45) & 7;
 const store = { get(k){ try { return localStorage.getItem('tpy-'+k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem('tpy-'+k,v); } catch(e){} } };
 let dl = null, ULT = null, datosDe = '', SNAP = null, cur = null, horas = +(store.get('h') || 12), desk = null, sample = null, filas = [];
-const nat = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.totymetro;
+// Puente con la app nativa: Mac (WKWebView), Windows (Electron, mismo nombre) o Android (WebView con TotyAndroid).
+const android = !!(window.TotyAndroid && window.TotyAndroid.post);
+const nat = (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.totymetro)
+  || (android ? { postMessage: m => window.TotyAndroid.post(JSON.stringify(m)) } : null);
+// En Android, la revisión en segundo plano abre esta misma página sin mostrarla (?fondo=1).
+const fondo = android && /[?&]fondo=1\b/.test(location.search);
 const enVivo = () => !!(desk || nat);
 const pend = {}; let pid = 0;
 window.__totyResp = (id, ok, text) => { const p = pend[id]; if (!p) return; delete pend[id]; ok ? p[0](text) : p[1](new Error(text)); };
 function natFetch(url, modo){ return new Promise((res, rej) => { const id = ++pid; pend[id] = [res, rej]; nat.postMessage({ type: 'fetch', id, url, as: modo || 'text' }); setTimeout(() => { if (pend[id]) { delete pend[id]; rej(new Error('tiempo agotado')); } }, 45000); }); }
+let datosVivos = false; // las notificaciones solo salen con datos en vivo, nunca con la foto guardada
 let cada = [1,3,6].includes(+store.get('cada')) ? +store.get('cada') : 3, timer = null, ultimaAlerta = store.get('al') || '';
 
 const v = (a,i) => (a && a[i] != null) ? a[i] : NaN;
@@ -461,7 +467,7 @@ function textoAhora(){
   const box = $('#ahoraTxt'), pie = $('#ahoraPie');
   if (!nat) {
     $('#satbox').classList.add('oculto');
-    box.innerHTML = '<p>Esta parte mira en vivo el satélite, los rayos y los avisos de la DMH. Funciona en la app El Totymetro para Mac o Windows. Acá podés verlos con los enlaces de «Mirar en vivo».</p>';
+    box.innerHTML = '<p>Esta parte mira en vivo el satélite, los rayos y los avisos de la DMH. Funciona en la app El Totymetro para Mac, Windows o Android. Acá podés verlos con los enlaces de «Mirar en vivo».</p>';
     pie.textContent = ''; return { frases: [], hacer: [] };
   }
   const A = AHORA;
@@ -650,7 +656,7 @@ function medidoAhora(){
   if (!(OBS.lista || []).length) { box.innerHTML = `<p>${enVivo() ? 'Buscando mediciones de aeropuertos…' : 'No hay mediciones guardadas.'}</p>`; return null; }
   if (!L.length) { box.innerHTML = '<p>No hay aeropuertos con mediciones recientes cerca de esta ciudad.</p>'; return null; }
   box.innerHTML = L.map(o => `<div class="obsf" style="border-color:var(--l${o.sev})"><b>${esc(o.nom)}</b> <span class="nota">${Math.round(o.d)} km · ${haceTxt(o.edad)}</span><br>Viento ${esc(o.dir)} a ${f0(o.v)} km/h${Number.isFinite(o.g) ? `, <b>ráfagas de ${f0(o.g)} km/h</b>` : ', sin ráfagas'}${o.tt ? ' · ' + esc(o.tt) : ''}</div>`).join('')
-    + (L[0].edad > 120 ? `<p class="nota">Estas mediciones tienen ${Math.round(L[0].edad / 60)} horas. ${enVivo() ? '' : 'En la app para Mac o Windows se actualizan solas.'}</p>` : '');
+    + (L[0].edad > 120 ? `<p class="nota">Estas mediciones tienen ${Math.round(L[0].edad / 60)} horas. ${enVivo() ? '' : 'En la app para Mac, Windows o Android se actualizan solas.'}</p>` : '');
   const fuerte = L.find(o => o.d <= 120 && o.edad <= 90 && o.sev >= 4);
   return { L, fuerte };
 }
@@ -833,7 +839,7 @@ async function revisar(ini){
   $('#alertaTxt').textContent = txt;
   const clave = `${cur.nombre}|${mx}|${gr}|${cuando}|${tipoAhora}|${dmhAl ? AHORA.dmh.fecha + AHORA.dmh.hora : ''}|${vAl ? 'v' + W.d0 + W.dT3 + (eAl ? 'e' : '') : ''}|${oAl ? 'o' + MA.fuerte.m.icaoId + MA.fuerte.m.obsTime : ''}`;
   if (clave === ultimaAlerta) return;
-  if (nat) { nat.postMessage({ type: 'notify', body: txt.slice(0, 300) }); ultimaAlerta = clave; store.set('al', clave); return; }
+  if (nat) { if (!datosVivos) return; nat.postMessage({ type: 'notify', body: txt.slice(0, 300) }); ultimaAlerta = clave; store.set('al', clave); return; }
   if (!desk || !desk.notification) return;
   if (await desk.permissions.state('notifications').catch(() => '') !== 'granted') return;
   desk.notification.show({ body: txt.slice(0, 300) }).then(() => { ultimaAlerta = clave; store.set('al', clave); }).catch(() => {});
@@ -917,7 +923,7 @@ async function vivo(nombre, lat, lon){
     $('#estado').textContent = 'En vivo · actualizado ' + new Date().toLocaleTimeString('es-PY', { hour: '2-digit', minute: '2-digit' });
     $('#estado').classList.remove('viejo');
     $('#vivo').textContent = 'Actualizar ahora';
-    datosDe = new Date().toISOString(); poner({ nombre, lat, lon, lluvia24, hourly: h });
+    datosDe = new Date().toISOString(); datosVivos = true; poner({ nombre, lat, lon, lluvia24, hourly: h });
   } catch (e) {
     $('#estado').textContent = 'No se pudo consultar en vivo (' + e.message + '). Muestro los datos guardados.';
     const c = SNAP && SNAP.ciudades.find(x => x.nombre === nombre); if (c) poner(c);
@@ -933,7 +939,7 @@ $('#vivo').addEventListener('click', async () => {
   if (nat) ahoraMismo();
 });
 $('#cada').value = String(cada);
-$('#cada').addEventListener('change', () => { cada = +$('#cada').value; store.set('cada', cada); programar(); });
+$('#cada').addEventListener('change', () => { cada = +$('#cada').value; store.set('cada', cada); programar(); if (android) nat.postMessage({ type: 'cada', h: cada }); });
 programar();
 $('#ir').addEventListener('click', () => {
   const la = parseFloat(String($('#lat').value).replace(',', '.')), lo = parseFloat(String($('#lon').value).replace(',', '.'));
@@ -1121,7 +1127,7 @@ async function armarFlyers(){
   if (!cur || !ULT || !ULT.ven.length) return [];
   try { await Promise.all([document.fonts.load(`800 60px ${FF}`), document.fonts.load(`500 30px ${FF}`), document.fonts.load(`700 30px ${FF}`)]); } catch (e) {}
   const base = 'totymetro-' + sinTilde(cur.nombre).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + ahora().slice(0, 13).replace(/[^0-9]/g, '');
-  // El flyer del satélite solo existe si la app pudo leer la imagen (app de Mac o Windows).
+  // El flyer del satélite solo existe si la app pudo leer la imagen (app de Mac, Windows o Android).
   const lista = FLY.filter(([id]) => id !== 'satelite' || (AHORA.ir && AN));
   FLYT = lista.length;
   return lista.map(([id, nom, fn], k) => {
@@ -1145,7 +1151,7 @@ async function guardarNat(lista){
   const id = ++pid;
   const r = new Promise((res, rej) => { pend[id] = [res, rej]; setTimeout(() => { if (pend[id]) { delete pend[id]; rej(new Error('tiempo agotado')); } }, 30000); });
   nat.postMessage({ type: 'save', id, files: lista.map(f => ({ name: f.name, b64: f.url.split(',')[1] })) });
-  try { await r; $('#fEstado').textContent = `Listo: ${lista.length === 1 ? 'está' : 'están'} en Descargas › El Totymetro.`; } catch (e) { $('#fEstado').textContent = 'No se pudieron guardar (' + e.message + ').'; }
+  try { await r; $('#fEstado').textContent = `Listo: ${lista.length === 1 ? 'está' : 'están'} en ${android ? 'la galería (carpeta El Totymetro)' : 'Descargas › El Totymetro'}.`; } catch (e) { $('#fEstado').textContent = 'No se pudieron guardar (' + e.message + ').'; }
 }
 const aBytes = url => { const b = atob(url.split(',')[1]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
 async function guardarDl(lista){
@@ -1181,7 +1187,15 @@ function iconoCanvas(){
   return c;
 }
 
+async function revisarEnFondo(){
+  // Android, segundo plano: satélite y avisos primero (para saber si hay algo encima), después el pronóstico; vivo() termina en revisar().
+  try { await ahoraMismo(); } catch (e) {}
+  try { if (cur) await vivo(cur.nombre, cur.lat, cur.lon); } catch (e) {}
+  setTimeout(() => nat.postMessage({ type: 'listo' }), 3000);
+}
 function nativo(){
+  if (fondo) { revisarEnFondo(); return; }
+  if (android) nat.postMessage({ type: 'cada', h: cada });
   $('#vivo').classList.remove('oculto'); $('#vivo').textContent = 'Actualizar ahora';
   const o = document.createElement('option'); o.value = 'otra'; o.textContent = 'Otra ubicación (lat/lon)…'; $('#ciudad').appendChild(o);
   if (cur) vivo(cur.nombre, cur.lat, cur.lon);

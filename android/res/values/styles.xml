@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tema claro: la página también se ve clara (sigue el modo del celular). -->
+    <style name="Tema" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/fondo</item>
+        <item name="android:statusBarColor">@color/hdr</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

@@ -6,3 +6,5 @@ escritorio/node_modules/
 escritorio/web/
 escritorio/icono.png
 __pycache__/
+android/build/
+android/firma/
